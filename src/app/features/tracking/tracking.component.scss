@@ -1,0 +1,97 @@
+.insight-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.insight-total {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(1.35rem, 5.5vw, 1.7rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #141413;
+  margin-top: 2px;
+}
+
+.sub-heading {
+  margin: 0 0 14px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #141413;
+}
+
+.custom-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #eae5dc;
+  overflow: hidden;
+}
+
+.custom-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #e0a12c;
+  transition: width 0.25s ease;
+
+  &.ok {
+    background: #16a34a;
+  }
+
+  &.over {
+    background: #e0533c;
+  }
+}
+
+.movement-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.movement-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 14px;
+  background: #f8f6f2;
+  border: 1px solid rgba(20, 20, 19, 0.06);
+}
+
+.mov-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mov-left {
+  min-width: 0;
+}
+
+.mov-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: #141413;
+}
+
+.mov-cat {
+  font-size: 0.72rem;
+  color: #78716c;
+  margin-top: 1px;
+}
+
+.mov-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  color: #78716c;
+
+  strong {
+    color: #141413;
+  }
+}

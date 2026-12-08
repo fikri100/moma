@@ -1,0 +1,161 @@
+<mat-dialog-content>
+  <div class="dialog-wrap">
+    <div class="segmented-bar">
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="type === 'expense'"
+        (click)="type = 'expense'"
+      >
+        Keluar
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="type === 'income'"
+        (click)="type = 'income'"
+      >
+        Masuk
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="type === 'transfer'"
+        (click)="type = 'transfer'"
+      >
+        Transfer
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="type === 'adjustment'"
+        (click)="type = 'adjustment'"
+      >
+        Koreksi
+      </button>
+    </div>
+
+    <div class="amount-hero">
+      <div class="amount-prefix">
+        {{ isEdit ? 'EDIT NOMINAL' : 'MASUKKAN NOMINAL' }}
+      </div>
+      <div class="amount-input-row">
+        <span class="rp-label">Rp</span>
+        <input
+          type="number"
+          inputmode="decimal"
+          class="hero-num-input"
+          [(ngModel)]="amount"
+          placeholder="0"
+          autofocus
+        />
+      </div>
+      <div class="quick-amounts" *ngIf="type !== 'adjustment'">
+        <button type="button" class="pill-chip" (click)="addPresetAmount(25000)">+25rb</button>
+        <button type="button" class="pill-chip" (click)="addPresetAmount(50000)">+50rb</button>
+        <button type="button" class="pill-chip" (click)="addPresetAmount(100000)">+100rb</button>
+        <button type="button" class="pill-chip" (click)="addPresetAmount(500000)">+500rb</button>
+      </div>
+    </div>
+
+    <!-- Pos Anggaran Chips for Expense -->
+    <div *ngIf="type === 'expense'">
+      <div class="field-label">POS ANGGARAN</div>
+      <div class="chip-wrap">
+        <button
+          type="button"
+          class="pill-chip"
+          *ngFor="let b of budgetOptions"
+          [class.active]="budgetItemId === b.id"
+          (click)="budgetItemId = b.id"
+        >
+          {{ b.name }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Sumber Penghasilan Chips for Income -->
+    <div *ngIf="type === 'income'">
+      <div class="field-label">SUMBER PENGHASILAN</div>
+      <div class="chip-wrap">
+        <button
+          type="button"
+          class="pill-chip"
+          *ngFor="let inc of data.period.incomes"
+          [class.active]="incomeSourceId === inc.id"
+          (click)="incomeSourceId = inc.id"
+        >
+          {{ inc.name }}
+        </button>
+        <button
+          type="button"
+          class="pill-chip"
+          [class.active]="incomeSourceId === 'custom'"
+          (click)="incomeSourceId = 'custom'"
+        >
+          + Lainnya
+        </button>
+      </div>
+    </div>
+
+    <mat-form-field appearance="outline" *ngIf="type === 'income' && incomeSourceId === 'custom'">
+      <mat-label>Nama Sumber Penghasilan</mat-label>
+      <input matInput [(ngModel)]="customIncomeName" placeholder="Mis. Bonus / Freelance" />
+    </mat-form-field>
+
+    <!-- Dompet Chips -->
+    <div>
+      <div class="field-label">
+        {{ type === 'income' ? 'MASUK KE DOMPET' : type === 'transfer' ? 'DARI DOMPET' : 'DOMPET / METODE BAYAR' }}
+      </div>
+      <div class="chip-wrap">
+        <button
+          type="button"
+          class="pill-chip"
+          *ngFor="let w of data.wallets"
+          [class.active]="walletId === w.id"
+          (click)="walletId = w.id"
+        >
+          {{ w.name }}
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="type === 'transfer'">
+      <div class="field-label">KE DOMPET TUJUAN</div>
+      <div class="chip-wrap">
+        <button
+          type="button"
+          class="pill-chip"
+          *ngFor="let w of data.wallets"
+          [disabled]="w.id === walletId"
+          [class.active]="toWalletId === w.id"
+          (click)="toWalletId = w.id"
+        >
+          {{ w.name }}
+        </button>
+      </div>
+    </div>
+
+    <div class="row-inputs">
+      <mat-form-field appearance="outline">
+        <mat-label>Tanggal</mat-label>
+        <input matInput [matDatepicker]="picker" [(ngModel)]="dateValue" />
+        <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+        <mat-datepicker #picker></mat-datepicker>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>Catatan</mat-label>
+        <input matInput [(ngModel)]="description" placeholder="Keterangan singkat" />
+      </mat-form-field>
+    </div>
+  </div>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close [disabled]="saving()">Batal</button>
+  <button mat-flat-button color="primary" (click)="submit()" [disabled]="!canSubmit">
+    {{ saving() ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan' : 'Simpan' }}
+  </button>
+</mat-dialog-actions>

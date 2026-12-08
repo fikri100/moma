@@ -1,0 +1,159 @@
+<div class="page-container">
+  <!-- Saldo Per Dompet (swipeable pills) -->
+  <div class="wallet-strip">
+    <div
+      class="wallet-pill total-pill"
+      [class.wallet-selected]="filterWalletId() === 'all'"
+      (click)="filterWalletId.set('all')"
+    >
+      <div class="wallet-squircle total-sq">
+        <mat-icon style="color: #e0a12c">account_balance_wallet</mat-icon>
+      </div>
+      <div>
+        <div class="w-name">Semua Dompet</div>
+        <div class="w-bal mono-num">{{ walletService.totalBalance() | rupiah }}</div>
+      </div>
+    </div>
+    <div
+      class="wallet-pill"
+      *ngFor="let w of walletService.activeWallets()"
+      [class.wallet-selected]="filterWalletId() === w.id"
+      (click)="filterWalletId.set(filterWalletId() === w.id ? 'all' : w.id)"
+    >
+      <div class="wallet-squircle" [style.background]="w.color + '1a'" [style.color]="w.color">
+        <mat-icon>{{ w.icon }}</mat-icon>
+      </div>
+      <div>
+        <div class="w-name">{{ w.name }}</div>
+        <div class="w-bal mono-num">{{ w.currentBalance | rupiah }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search + Pill Filter Bar (Sikka Activity style) -->
+  <div class="search-box">
+    <mat-icon>search</mat-icon>
+    <input
+      type="text"
+      [ngModel]="searchText()"
+      (ngModelChange)="searchText.set($event)"
+      placeholder="Cari keterangan, pos, atau dompet..."
+    />
+    <button mat-icon-button *ngIf="searchText()" (click)="searchText.set('')" aria-label="Hapus pencarian">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="pill-chip-row" style="margin-bottom: 14px">
+    <button
+      type="button"
+      class="pill-chip"
+      [class.active]="filterType() === 'all'"
+      (click)="filterType.set('all')"
+    >
+      Semua
+    </button>
+    <button
+      type="button"
+      class="pill-chip"
+      [class.active]="filterType() === 'expense'"
+      (click)="filterType.set('expense')"
+    >
+      Pengeluaran
+    </button>
+    <button
+      type="button"
+      class="pill-chip"
+      [class.active]="filterType() === 'income'"
+      (click)="filterType.set('income')"
+    >
+      Pemasukan
+    </button>
+    <button
+      type="button"
+      class="pill-chip"
+      [class.active]="filterType() === 'transfer'"
+      (click)="filterType.set('transfer')"
+    >
+      Transfer
+    </button>
+    <button
+      type="button"
+      class="pill-chip"
+      [class.active]="filterType() === 'adjustment'"
+      (click)="filterType.set('adjustment')"
+    >
+      Penyesuaian
+    </button>
+  </div>
+
+  <div *ngIf="groupedByDate().length === 0" class="section-card empty-state">
+    Belum ada transaksi pada {{ monthLabel() }}.
+  </div>
+
+  <!-- Grouped by Date (Sikka Activity Groups) -->
+  <div class="date-group" *ngFor="let group of groupedByDate()">
+    <div class="date-group-header">
+      <span>{{ group.label }}</span>
+      <span class="mono-num" [class.text-positive]="group.dailyNet > 0">
+        {{ group.dailyNet > 0 ? '+' : '' }}{{ group.dailyNet | rupiah }}
+      </span>
+    </div>
+
+    <mat-card class="section-card group-card">
+      <div class="tx-item-row" *ngFor="let tx of group.items">
+        <div
+          class="act-icon"
+          [class.inc]="tx.type === 'income'"
+          [class.exp]="tx.type === 'expense'"
+          [class.trf]="tx.type === 'transfer' || tx.type === 'adjustment'"
+        >
+          <mat-icon>
+            {{ tx.type === 'income' ? 'south_west' : tx.type === 'transfer' ? 'swap_horiz' : 'shopping_bag' }}
+          </mat-icon>
+        </div>
+
+        <div class="tx-mid">
+          <div class="tx-title">
+            {{ tx.description }}
+            <span class="mini-tag" *ngIf="tx.isSalaryIncome">GAJI</span>
+          </div>
+          <div class="tx-sub">
+            <span *ngIf="tx.type === 'expense'">{{ tx.budgetItemName }} · </span>
+            <span *ngIf="tx.type === 'income'">{{ tx.incomeSourceName }} · </span>
+            <span>{{ tx.walletName }}<ng-container *ngIf="tx.toWalletName"> → {{ tx.toWalletName }}</ng-container></span>
+            <span class="desktop-only-inline"> · {{ tx.createdByName }}</span>
+          </div>
+        </div>
+
+        <div class="tx-right-col">
+          <div
+            class="mono-num tx-amt"
+            [class.text-positive]="tx.type === 'income'"
+          >
+            {{ tx.type === 'income' ? '+' : tx.type === 'expense' ? '-' : '' }}{{ tx.amount | rupiah }}
+          </div>
+          <button
+            mat-icon-button
+            class="tx-more-btn"
+            *ngIf="ws.canEdit()"
+            [matMenuTriggerFor]="txMenu"
+            aria-label="Aksi transaksi"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+          <mat-menu #txMenu="matMenu">
+            <button mat-menu-item (click)="openEdit(tx)">
+              <mat-icon>edit</mat-icon>
+              <span>Edit</span>
+            </button>
+            <button mat-menu-item (click)="deleteTx(tx)">
+              <mat-icon color="warn">delete</mat-icon>
+              <span>Hapus</span>
+            </button>
+          </mat-menu>
+        </div>
+      </div>
+    </mat-card>
+  </div>
+</div>

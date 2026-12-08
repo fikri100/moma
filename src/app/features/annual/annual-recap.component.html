@@ -1,0 +1,142 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="segmented-bar">
+      <a class="seg-btn" style="text-align: center; text-decoration: none" routerLink="/tracking">
+        Tracking Bulan
+      </a>
+      <a class="seg-btn active" style="text-align: center; text-decoration: none" routerLink="/annual">
+        Rekap 12 Bulan
+      </a>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <mat-card class="kpi-card">
+      <div class="kpi-label">Total Setahun ({{ txService.annualYear() }})</div>
+      <div class="kpi-value mono-num">{{ recap().annualGrandTotal | rupiah }}</div>
+    </mat-card>
+    <mat-card class="kpi-card">
+      <div class="kpi-label">Rata-rata Bulan Aktif</div>
+      <div class="kpi-value mono-num">{{ recap().activeAverage | rupiah }}</div>
+    </mat-card>
+  </div>
+
+  <mat-card class="section-card">
+    <div class="card-top-actions">
+      <h2 style="margin: 0; font-size: 1rem; font-weight: 800">Tren Bulanan</h2>
+      <button mat-stroked-button color="primary" (click)="exportCsv()">
+        <mat-icon>download</mat-icon>
+        CSV
+      </button>
+    </div>
+    <app-chart-canvas
+      type="bar"
+      [data]="chartData()"
+      [options]="chartOptions"
+      [height]="240"
+    ></app-chart-canvas>
+  </mat-card>
+
+  <div class="segmented-bar" style="margin-bottom: 14px">
+    <button
+      type="button"
+      class="seg-btn"
+      [class.active]="viewMode() === 'summary'"
+      (click)="viewMode.set('summary')"
+    >
+      Ringkasan Kartu
+    </button>
+    <button
+      type="button"
+      class="seg-btn"
+      [class.active]="viewMode() === 'matrix'"
+      (click)="viewMode.set('matrix')"
+    >
+      Tabel 12 Bulan
+    </button>
+  </div>
+
+  <!-- Mobile-friendly Summary Cards -->
+  <ng-container *ngIf="viewMode() === 'summary'">
+    <mat-card class="section-card">
+      <h2 class="sub-heading">Ringkasan Kelompok Pos</h2>
+      <div class="summary-cards">
+        <div class="sum-card" *ngFor="let g of recap().groupRows">
+          <div class="sum-title">{{ g.label }}</div>
+          <div class="sum-nums">
+            <div>
+              <span>Total Setahun</span>
+              <strong class="mono-num">{{ g.annualTotal | rupiah }}</strong>
+            </div>
+            <div class="text-right">
+              <span>Rata-rata Aktif</span>
+              <strong class="mono-num">{{ g.activeMonthAverage | rupiah }}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </mat-card>
+
+    <mat-card class="section-card">
+      <h2 class="sub-heading">Total per Pos Anggaran</h2>
+      <div class="summary-cards">
+        <div class="sum-card" *ngFor="let r of recap().rows">
+          <div class="sum-cat">{{ r.category }}</div>
+          <div class="sum-title">{{ r.name }}</div>
+          <div class="sum-nums">
+            <div>
+              <span>Total Setahun</span>
+              <strong class="mono-num">{{ r.annualTotal | rupiah }}</strong>
+            </div>
+            <div class="text-right">
+              <span>Rata-rata Aktif</span>
+              <strong class="mono-num">{{ r.activeMonthAverage | rupiah }}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </mat-card>
+  </ng-container>
+
+  <!-- Scrollable 12-Month Matrix with Sticky First Column -->
+  <ng-container *ngIf="viewMode() === 'matrix'">
+    <mat-card class="section-card">
+      <h2 class="sub-heading">Rincian per Pos (Geser ke Samping)</h2>
+      <div class="table-scroll">
+        <table class="annual-table">
+          <thead>
+            <tr>
+              <th>Pos Anggaran</th>
+              <th class="text-right" *ngFor="let m of monthsShort">{{ m }}</th>
+              <th class="text-right">Total</th>
+              <th class="text-right">Rata2</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let r of recap().rows">
+              <td>
+                <div><strong>{{ r.name }}</strong></div>
+                <small class="muted">{{ r.category }}</small>
+              </td>
+              <td class="text-right mono-num" *ngFor="let val of r.monthlyAmounts">
+                {{ val | rupiah: false }}
+              </td>
+              <td class="text-right mono-num"><strong>{{ r.annualTotal | rupiah }}</strong></td>
+              <td class="text-right mono-num">{{ r.activeMonthAverage | rupiah }}</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr class="total-row">
+              <td><strong>TOTAL</strong></td>
+              <td class="text-right mono-num" *ngFor="let tot of recap().monthlyTotals">
+                <strong>{{ tot | rupiah: false }}</strong>
+              </td>
+              <td class="text-right mono-num"><strong>{{ recap().annualGrandTotal | rupiah }}</strong></td>
+              <td class="text-right mono-num"><strong>{{ recap().activeAverage | rupiah }}</strong></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </mat-card>
+  </ng-container>
+</div>

@@ -1,0 +1,167 @@
+<div class="page-container">
+  <!-- Undangan Masuk -->
+  <mat-card class="section-card" *ngIf="ws.pendingInvites().length > 0">
+    <h2>Undangan Workspace Masuk</h2>
+    <div class="list-stack">
+      <div class="row-item" *ngFor="let inv of ws.pendingInvites()">
+        <div>
+          <strong>{{ inv.workspaceName }}</strong>
+          <div class="muted">Diundang oleh {{ inv.invitedByName }} sebagai {{ inv.role }}</div>
+        </div>
+        <button mat-flat-button color="primary" (click)="acceptInvite(inv)">Terima &amp; Gabung</button>
+      </div>
+    </div>
+  </mat-card>
+
+  <div class="two-col-grid">
+    <!-- Buat Workspace Bersama -->
+    <mat-card class="section-card">
+      <h2>Buat Workspace Baru (Keluarga / Bersama)</h2>
+      <p class="muted" style="margin-top: 4px">
+        Pisahkan keuangan pribadi dengan keuangan bersama pasangan/keluarga.
+      </p>
+      <div class="inline-form">
+        <mat-form-field appearance="outline" style="flex: 1">
+          <mat-label>Nama Workspace</mat-label>
+          <input matInput [(ngModel)]="newWorkspaceName" placeholder="Mis. Keuangan Keluarga" />
+        </mat-form-field>
+        <button
+          mat-flat-button
+          color="primary"
+          (click)="createSharedWorkspace()"
+          [disabled]="!newWorkspaceName.trim()"
+        >
+          Buat Workspace
+        </button>
+      </div>
+    </mat-card>
+
+    <!-- Undang Anggota -->
+    <mat-card class="section-card" *ngIf="ws.isOwner()">
+      <h2>Undang Anggota ke "{{ ws.activeWorkspace()?.name }}"</h2>
+      <p class="muted" style="margin-top: 4px">
+        Masukkan email akun Google/Firebase yang ingin diajak berkolaborasi.
+      </p>
+      <div class="inline-form">
+        <mat-form-field appearance="outline" style="flex: 2">
+          <mat-label>Email Anggota</mat-label>
+          <input matInput type="email" [(ngModel)]="inviteEmail" placeholder="pasangan@gmail.com" />
+        </mat-form-field>
+        <mat-form-field appearance="outline" style="width: 130px">
+          <mat-label>Role</mat-label>
+          <mat-select [(ngModel)]="inviteRole">
+            <mat-option value="editor">Editor</mat-option>
+            <mat-option value="viewer">Viewer</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <button
+          mat-flat-button
+          color="primary"
+          (click)="sendInvite()"
+          [disabled]="!inviteEmail.trim()"
+        >
+          Undang
+        </button>
+      </div>
+    </mat-card>
+  </div>
+
+  <!-- Daftar Anggota -->
+  <mat-card class="section-card">
+    <h2>Anggota Workspace Aktif ({{ memberEntries().length }})</h2>
+    <div class="list-stack">
+      <div class="row-item" *ngFor="let m of memberEntries()">
+        <div>
+          <strong>{{ m.displayName }}</strong>
+          <div class="muted">{{ m.email }}</div>
+        </div>
+        <div class="member-actions">
+          <ng-container *ngIf="ws.isOwner() && m.uid !== ws.activeWorkspace()?.ownerId; else staticRole">
+            <mat-form-field appearance="outline" style="width: 130px; margin-bottom: -18px">
+              <mat-select [value]="m.role" (selectionChange)="changeRole(m.uid, $event.value)">
+                <mat-option value="editor">Editor</mat-option>
+                <mat-option value="viewer">Viewer</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <button mat-icon-button color="warn" (click)="ws.removeMember(m.uid)" matTooltip="Keluarkan">
+              <mat-icon>person_remove</mat-icon>
+            </button>
+          </ng-container>
+          <ng-template #staticRole>
+            <span class="status-badge healthy">{{ m.role }}</span>
+          </ng-template>
+        </div>
+      </div>
+    </div>
+
+    <div *ngIf="ws.workspaceInvites().length > 0" style="margin-top: 18px">
+      <h3>Riwayat Undangan</h3>
+      <div class="list-stack">
+        <div class="row-item" *ngFor="let inv of ws.workspaceInvites()">
+          <div>
+            <strong>{{ inv.inviteeEmail }}</strong>
+            <div class="muted">Role: {{ inv.role }} · Status: {{ inv.status }}</div>
+          </div>
+          <button
+            mat-stroked-button
+            color="warn"
+            *ngIf="ws.isOwner() && inv.status === 'pending'"
+            (click)="ws.revokeInvite(inv.id)"
+          >
+            Batalkan
+          </button>
+        </div>
+      </div>
+    </div>
+  </mat-card>
+
+  <!-- Kelola Dompet -->
+  <mat-card class="section-card">
+    <h2>Kelola Dompet &amp; Rekening</h2>
+    <div class="inline-form" *ngIf="ws.canEdit()" style="margin-bottom: 16px">
+      <mat-form-field appearance="outline" style="flex: 2">
+        <mat-label>Nama Dompet</mat-label>
+        <input matInput [(ngModel)]="newWalletName" placeholder="Mis. Bank Mandiri / OVO" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" style="flex: 1">
+        <mat-label>Kategori</mat-label>
+        <mat-select [(ngModel)]="newWalletCategory">
+          <mat-option *ngFor="let c of walletCategories" [value]="c.key">{{ c.label }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" style="flex: 1">
+        <mat-label>Saldo Awal (Rp)</mat-label>
+        <input matInput type="number" inputmode="numeric" [(ngModel)]="newWalletBalance" />
+      </mat-form-field>
+      <button
+        mat-flat-button
+        color="primary"
+        (click)="addWallet()"
+        [disabled]="!newWalletName.trim()"
+      >
+        Tambah Dompet
+      </button>
+    </div>
+
+    <div class="list-stack">
+      <div class="row-item" *ngFor="let w of walletService.wallets()">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <div class="wallet-squircle" [style.background]="w.color + '1a'" [style.color]="w.color">
+            <mat-icon>{{ w.icon }}</mat-icon>
+          </div>
+          <div>
+            <strong>{{ w.name }}</strong>
+            <div class="muted">Saldo saat ini: {{ w.currentBalance | rupiah }}</div>
+          </div>
+        </div>
+        <button
+          mat-stroked-button
+          *ngIf="ws.canEdit()"
+          (click)="walletService.updateWallet(w.id, { isActive: !w.isActive })"
+        >
+          {{ w.isActive ? 'Nonaktifkan' : 'Aktifkan' }}
+        </button>
+      </div>
+    </div>
+  </mat-card>
+</div>

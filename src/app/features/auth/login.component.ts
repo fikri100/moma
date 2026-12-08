@@ -1,0 +1,79 @@
+import { Component, effect, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
+import { FirebaseService } from '../../core/services/firebase.service';
+import { ToastService } from '../../shared/services/toast.service';
+
+@Component({
+  selector: 'app-login',
+  standalone: false,
+  templateUrl: './login.component.html',
+  styleUrls: ['./login.component.scss'],
+})
+export class LoginComponent {
+  readonly fb = inject(FirebaseService);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+
+  email = '';
+  password = '';
+  displayName = '';
+  readonly loading = signal(false);
+  readonly errorMessage = signal('');
+
+  constructor() {
+    effect(() => {
+      if (this.auth.authReady() && this.auth.isAuthenticated()) {
+        this.router.navigate(['/dashboard']);
+      }
+    });
+  }
+
+  async loginGoogle(): Promise<void> {
+    this.loading.set(true);
+    this.errorMessage.set('');
+    try {
+      await this.auth.loginWithGoogle();
+      await this.router.navigate(['/dashboard']);
+    } catch (err: unknown) {
+      this.errorMessage.set(this.formatError(err));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async loginEmail(): Promise<void> {
+    if (!this.email || !this.password) return;
+    this.loading.set(true);
+    this.errorMessage.set('');
+    try {
+      await this.auth.loginWithEmail(this.email, this.password);
+      await this.router.navigate(['/dashboard']);
+    } catch (err: unknown) {
+      this.errorMessage.set(this.formatError(err));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async registerEmail(): Promise<void> {
+    if (!this.email || !this.password || !this.displayName.trim()) return;
+    this.loading.set(true);
+    this.errorMessage.set('');
+    try {
+      await this.auth.registerWithEmail(this.email, this.password, this.displayName);
+      this.toast.success('Akun berhasil dibuat! Workspace default telah disiapkan.');
+      await this.router.navigate(['/dashboard']);
+    } catch (err: unknown) {
+      this.errorMessage.set(this.formatError(err));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private formatError(err: unknown): string {
+    if (err instanceof Error) return err.message;
+    return 'Terjadi kesalahan autentikasi.';
+  }
+}

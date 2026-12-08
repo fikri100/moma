@@ -1,0 +1,117 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function workspaceDoc(wsId) {
+      return get(/databases/$(database)/documents/workspaces/$(wsId));
+    }
+
+    function isMember(wsId) {
+      return isSignedIn() && request.auth.uid in workspaceDoc(wsId).data.memberIds;
+    }
+
+    function memberRole(wsId) {
+      return workspaceDoc(wsId).data.members[request.auth.uid].role;
+    }
+
+    function canEdit(wsId) {
+      return isMember(wsId) && memberRole(wsId) in ['owner', 'editor'];
+    }
+
+    function isOwner(wsId) {
+      return isMember(wsId) && memberRole(wsId) == 'owner';
+    }
+
+    function hasValidPendingInvite(wsId) {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/workspaces/$(wsId)/invites/$(authEmailLower()))
+        && get(/databases/$(database)/documents/workspaces/$(wsId)/invites/$(authEmailLower())).data.status == 'pending';
+    }
+
+    // Collection group query for incoming invites
+    match /{path=**}/invites/{inviteEmail} {
+      allow read: if isSignedIn()
+        && request.auth.token.email != null
+        && resource.data.inviteeEmail == authEmailLower();
+    }
+
+    // User profiles
+    match /users/{uid} {
+      allow read, create, update: if isSignedIn() && request.auth.uid == uid;
+      allow delete: if false;
+    }
+
+    // Workspaces
+    match /workspaces/{wsId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.memberIds;
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds;
+
+      allow update: if isOwner(wsId)
+        || (
+          hasValidPendingInvite(wsId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members'])
+          && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+          && request.auth.uid in request.resource.data.memberIds
+          && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+        );
+
+      allow delete: if isOwner(wsId);
+
+      // Wallets
+      match /wallets/{walletId} {
+        allow read: if isMember(wsId);
+        allow create, update, delete: if canEdit(wsId);
+      }
+
+      // Budget templates
+      match /budgetTemplates/{templateId} {
+        allow read: if isMember(wsId);
+        allow create, update, delete: if canEdit(wsId);
+      }
+
+      // Budget periods (YYYY-MM)
+      match /budgetPeriods/{periodId} {
+        allow read: if isMember(wsId);
+        allow create, update: if canEdit(wsId)
+          && request.resource.data.incomes is list
+          && request.resource.data.incomes.size() >= 1;
+        allow delete: if isOwner(wsId);
+      }
+
+      // Transactions
+      match /transactions/{txId} {
+        allow read: if isMember(wsId);
+        allow create, update: if canEdit(wsId)
+          && request.resource.data.amount is number;
+        allow delete: if canEdit(wsId);
+      }
+
+      // Workspace invites (doc ID = inviteeEmail lowercase)
+      match /invites/{inviteEmail} {
+        allow read: if isMember(wsId)
+          || (isSignedIn() && request.auth.token.email != null && authEmailLower() == inviteEmail);
+        allow create, delete: if isOwner(wsId);
+        allow update: if isOwner(wsId)
+          || (
+            isSignedIn()
+            && request.auth.token.email != null
+            && authEmailLower() == inviteEmail
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'accepted'
+          );
+      }
+    }
+  }
+}

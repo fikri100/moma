@@ -1,0 +1,104 @@
+<div class="page-container">
+  <div class="page-header">
+    <div class="segmented-bar">
+      <a class="seg-btn active" style="text-align: center; text-decoration: none" routerLink="/tracking">
+        Tracking Bulan
+      </a>
+      <a class="seg-btn" style="text-align: center; text-decoration: none" routerLink="/annual">
+        Rekap 12 Bulan
+      </a>
+    </div>
+  </div>
+
+  <!-- 12-Month Highlight Bar Chart -->
+  <mat-card class="section-card">
+    <div class="insight-head">
+      <div>
+        <div class="kpi-label">REALISASI · {{ monthUpper() }} {{ budget.selectedYear() }}</div>
+        <div class="insight-total mono-num">{{ totalRealized() | rupiah }}</div>
+      </div>
+      <span
+        class="status-badge"
+        [class.healthy]="overallStatus() === 'SESUAI BUDGET'"
+        [class.danger]="overallStatus() === 'OVERBUDGET'"
+      >
+        {{ totalPercentUsed() | number: '1.1-1' }}%
+      </span>
+    </div>
+
+    <app-chart-canvas
+      type="bar"
+      [data]="trend12MonthsData()"
+      [options]="trend12Options"
+      [height]="160"
+    ></app-chart-canvas>
+  </mat-card>
+
+  <div class="kpi-grid">
+    <mat-card class="kpi-card">
+      <div class="kpi-label">Budget Bulan Ini</div>
+      <div class="kpi-value mono-num">{{ totalBudget() | rupiah }}</div>
+    </mat-card>
+    <mat-card class="kpi-card">
+      <div class="kpi-label">Sisa Budget</div>
+      <div
+        class="kpi-value mono-num"
+        [class.text-positive]="totalRemaining() >= 0"
+        [class.text-negative]="totalRemaining() < 0"
+      >
+        {{ totalRemaining() | rupiah }}
+      </div>
+    </mat-card>
+  </div>
+
+  <!-- Category Progress / Movement List -->
+  <mat-card class="section-card">
+    <h2 class="sub-heading">Progres per Pos Anggaran</h2>
+
+    <div class="movement-list">
+      <div class="movement-item" *ngFor="let r of rows()">
+        <div class="mov-top">
+          <div class="mov-left">
+            <div class="mov-name">{{ r.name }}</div>
+            <div class="mov-cat">{{ r.category }}</div>
+          </div>
+          <span
+            class="status-badge"
+            [class.aman]="r.status === 'Aman'"
+            [class.overbudget]="r.status === 'Overbudget'"
+            [class.belum]="r.status === 'Belum Terpakai'"
+            [class.neutral]="r.status === '-'"
+          >
+            {{ r.status }}
+          </span>
+        </div>
+
+        <div class="custom-bar-track">
+          <div
+            class="custom-bar-fill"
+            [class.over]="r.status === 'Overbudget'"
+            [class.ok]="r.status === 'Aman'"
+            [style.width.%]="r.percentUsed > 100 ? 100 : r.percentUsed"
+          ></div>
+        </div>
+
+        <div class="mov-bottom">
+          <span class="mono-num">Budget: {{ r.budgetAmount | rupiah }}</span>
+          <span class="mono-num">
+            <strong>{{ r.realizedAmount | rupiah }}</strong> ({{ r.percentUsed | number: '1.0-0' }}%)
+          </span>
+        </div>
+      </div>
+    </div>
+  </mat-card>
+
+  <mat-card class="section-card">
+    <h2 class="sub-heading">Budget vs Realisasi ({{ monthLabel() }})</h2>
+    <app-chart-canvas
+      type="bar"
+      [data]="chartData()"
+      [options]="chartOptions"
+      [height]="340"
+    ></app-chart-canvas>
+  </mat-card>
+</div>

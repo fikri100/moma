@@ -1,0 +1,115 @@
+.card-top-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.sub-heading {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #141413;
+}
+
+.summary-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sum-card {
+  padding: 12px;
+  border-radius: 14px;
+  background: #f8f6f2;
+  border: 1px solid rgba(20, 20, 19, 0.06);
+
+  .sum-cat {
+    font-size: 0.7rem;
+    color: #78716c;
+  }
+
+  .sum-title {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #141413;
+    margin-bottom: 8px;
+  }
+
+  .sum-nums {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(20, 20, 19, 0.08);
+    font-size: 0.74rem;
+
+    div {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+
+      span {
+        color: #78716c;
+      }
+
+      strong {
+        font-size: 0.86rem;
+        color: #141413;
+      }
+    }
+  }
+}
+
+.annual-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+
+  th,
+  td {
+    padding: 8px;
+    border-bottom: 1px solid rgba(20, 20, 19, 0.06);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  th {
+    text-align: left;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    color: #78716c;
+    background: #f8f6f2;
+  }
+
+  th:first-child,
+  td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #ffffff;
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 2px 0 6px rgba(20, 20, 19, 0.05);
+  }
+
+  th:first-child {
+    background: #f8f6f2;
+    z-index: 3;
+  }
+
+  .total-row td {
+    background: #f3efe7;
+    border-top: 2px solid rgba(20, 20, 19, 0.14);
+  }
+
+  .total-row td:first-child {
+    background: #f3efe7;
+  }
+}
+
+.muted {
+  color: #78716c;
+  font-size: 0.7rem;
+}

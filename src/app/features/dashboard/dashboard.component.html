@@ -1,0 +1,202 @@
+<div class="page-container">
+  <!-- Hero Cash Flow / Saldo Card -->
+  <mat-card class="section-card hero-card">
+    <div class="hero-top">
+      <div>
+        <div class="hero-caption">{{ heroCaption() }}</div>
+        <div class="hero-amount-row">
+          <span class="hero-amount mono-num">{{ heroPrimaryValue() | rupiah }}</span>
+          <span
+            class="status-badge"
+            [class.healthy]="pendingPlannedIncomes().length === 0"
+            [class.warning]="pendingPlannedIncomes().length > 0"
+          >
+            {{
+              pendingPlannedIncomes().length === 0
+                ? 'Semua Pemasukan Masuk'
+                : pendingPlannedIncomes().length + ' Pemasukan Belum Masuk'
+            }}
+          </span>
+        </div>
+        <div class="hero-plan-hint" *ngIf="heroMode() === 'cashflow'">
+          Rencana Penghasilan di Budget:
+          <strong class="mono-num">{{ budget.summary().totalPlannedIncome | rupiah }}</strong>
+        </div>
+        <div class="pending-income-chips" *ngIf="pendingPlannedIncomes().length > 0 && ws.canEdit()">
+          <button
+            type="button"
+            class="status-badge warning pending-inc-btn"
+            *ngFor="let p of pendingPlannedIncomes()"
+            (click)="recordPlannedIncome(p.id, p.remaining)"
+          >
+            + Catat {{ p.name }} ({{ p.remaining | rupiah }})
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-chart-wrap">
+      <app-chart-canvas
+        type="line"
+        [data]="sparklineData()"
+        [options]="sparklineOptions"
+        [height]="95"
+      ></app-chart-canvas>
+    </div>
+
+    <div class="segmented-bar">
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="heroMode() === 'cashflow'"
+        (click)="heroMode.set('cashflow')"
+      >
+        Cash Flow
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="heroMode() === 'wallets'"
+        (click)="heroMode.set('wallets')"
+      >
+        Total Dompet
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="heroMode() === 'plan'"
+        (click)="heroMode.set('plan')"
+      >
+        Rencana Gaji
+      </button>
+    </div>
+  </mat-card>
+
+  <!-- Dual IN / OUT Cards (side-by-side even on mobile) -->
+  <div class="dual-inout-grid">
+    <mat-card class="kpi-card">
+      <div class="kpi-label">IN · {{ monthUpper() }}</div>
+      <div class="kpi-value mono-num text-positive">{{ realizedIncome() | rupiah }}</div>
+      <div class="kpi-sub">{{ incomeTxCount() }} transaksi masuk</div>
+    </mat-card>
+
+    <mat-card class="kpi-card">
+      <div class="kpi-label">OUT · {{ monthUpper() }}</div>
+      <div class="kpi-value mono-num">{{ realizedExpense() | rupiah }}</div>
+      <div class="kpi-sub">
+        Sisa: {{ budget.summary().totalPlannedIncome - realizedExpense() | rupiah }}
+      </div>
+    </mat-card>
+  </div>
+
+  <!-- Donut Ring + Health Score -->
+  <div class="two-col-grid">
+    <mat-card class="section-card">
+      <div class="donut-layout">
+        <div class="donut-ring-box">
+          <app-chart-canvas
+            type="doughnut"
+            [data]="donutChartData()"
+            [options]="donutOptions"
+            [height]="126"
+          ></app-chart-canvas>
+          <div class="donut-center">
+            <div class="dc-label">ALOKASI</div>
+            <div class="dc-val mono-num">{{ budget.summary().totalPlannedIncome | rupiah }}</div>
+          </div>
+        </div>
+
+        <div class="donut-legend">
+          <div class="legend-row" *ngFor="let g of budget.summary().groupSummaries; let i = index">
+            <div class="legend-left">
+              <span class="legend-dot" [style.background]="donutColors[i]"></span>
+              <span class="legend-name">{{ g.label }}</span>
+            </div>
+            <span class="legend-pct mono-num">{{ g.percentOfIncome | number: '1.0-0' }}%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="health-divider"></div>
+
+      <div class="health-row">
+        <div class="health-ring" [style.--score]="healthScore()">
+          <span>{{ healthScore() }}</span>
+        </div>
+        <div class="health-info">
+          <div class="kpi-label">BUDGET HEALTH SCORE</div>
+          <div class="health-title">{{ healthLabel() }}</div>
+          <div class="health-sub">
+            {{ budget.summary().allocationStatusText }}
+          </div>
+        </div>
+        <a mat-stroked-button routerLink="/budget" class="health-action-btn">Atur</a>
+      </div>
+    </mat-card>
+
+    <!-- Saldo Dompet (2 kolom, sisanya menurun) & Transaksi Terakhir -->
+    <div class="right-stack">
+      <mat-card class="section-card">
+        <div class="section-head">
+          <h2>Saldo Dompet</h2>
+          <a mat-button routerLink="/transactions">Semua</a>
+        </div>
+        <div class="wallets-grid">
+          <div class="wallet-tile" *ngFor="let w of walletService.activeWallets()">
+            <div class="wallet-top">
+              <div class="wallet-icon" [style.background]="w.color + '1a'" [style.color]="w.color">
+                <mat-icon>{{ w.icon }}</mat-icon>
+              </div>
+              <div class="wallet-name">{{ w.name }}</div>
+            </div>
+            <div class="wallet-balance mono-num">{{ w.currentBalance | rupiah }}</div>
+          </div>
+        </div>
+      </mat-card>
+
+      <mat-card class="section-card">
+        <div class="section-head">
+          <h2>Aktivitas Terbaru</h2>
+          <a mat-button routerLink="/transactions">Lihat Semua</a>
+        </div>
+
+        <div *ngIf="recentTransactions().length === 0" class="empty-state">
+          Belum ada transaksi pada {{ monthLabel() }}. Tap tombol <strong>+</strong> untuk mencatat.
+        </div>
+
+        <div class="activity-group" *ngIf="recentTransactions().length > 0">
+          <div class="activity-row" *ngFor="let t of recentTransactions()">
+            <div
+              class="act-icon"
+              [class.inc]="t.type === 'income'"
+              [class.exp]="t.type === 'expense'"
+              [class.trf]="t.type === 'transfer' || t.type === 'adjustment'"
+            >
+              <mat-icon>
+                {{ t.type === 'income' ? 'south_west' : t.type === 'transfer' ? 'swap_horiz' : 'shopping_bag' }}
+              </mat-icon>
+            </div>
+
+            <div class="act-mid">
+              <div class="act-title">
+                {{ t.description }}
+                <span class="mini-tag" *ngIf="t.isSalaryIncome">GAJI</span>
+              </div>
+              <div class="act-sub">
+                {{ t.type === 'expense' ? t.budgetItemName : t.type === 'income' ? t.incomeSourceName : 'Transfer' }}
+                · {{ t.walletName }}
+              </div>
+            </div>
+
+            <div
+              class="act-amount mono-num"
+              [class.text-positive]="t.type === 'income'"
+            >
+              {{ t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '' }}{{ t.amount | rupiah }}
+            </div>
+          </div>
+        </div>
+      </mat-card>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,235 @@
+import { Injectable, effect, inject, signal } from '@angular/core';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  where,
+} from 'firebase/firestore';
+import { Transaction, Wallet } from '../models/moma.models';
+import { formatYearMonth } from '../utils/budget-calculator';
+import { AuthService } from './auth.service';
+import { BudgetService } from './budget.service';
+import { FirebaseService } from './firebase.service';
+import { WorkspaceService } from './workspace.service';
+
+export type TransactionInput = Omit<
+  Transaction,
+  'id' | 'year' | 'month' | 'yearMonth' | 'createdBy' | 'createdByName' | 'createdAt' | 'updatedAt'
+>;
+
+@Injectable({ providedIn: 'root' })
+export class TransactionService {
+  private readonly fb = inject(FirebaseService);
+  private readonly auth = inject(AuthService);
+  private readonly ws = inject(WorkspaceService);
+  private readonly budget = inject(BudgetService);
+
+  readonly monthlyTransactions = signal<Transaction[]>([]);
+  readonly annualTransactions = signal<Transaction[]>([]);
+  readonly annualYear = signal<number>(new Date().getFullYear());
+  readonly txError = signal<string | null>(null);
+
+  private monthlyUnsub: (() => void) | null = null;
+  private annualUnsub: (() => void) | null = null;
+
+  constructor() {
+    effect(() => {
+      const wsId = this.ws.activeWorkspaceId();
+      const ym = this.budget.selectedYearMonth();
+      this.monthlyUnsub?.();
+      this.monthlyUnsub = null;
+
+      if (!wsId || !this.fb.isConfigured) {
+        this.monthlyTransactions.set([]);
+        return;
+      }
+
+      const q = query(
+        collection(this.fb.db, `workspaces/${wsId}/transactions`),
+        where('yearMonth', '==', ym),
+        orderBy('date', 'desc')
+      );
+      this.monthlyUnsub = onSnapshot(
+        q,
+        (snap) => {
+          this.txError.set(null);
+          this.monthlyTransactions.set(
+            snap.docs.map((d) => ({ ...(d.data() as Transaction), id: d.id }))
+          );
+        },
+        (err) => {
+          console.error('Monthly transactions snapshot error', err);
+          this.txError.set(err.message);
+        }
+      );
+    });
+
+    effect(() => {
+      const wsId = this.ws.activeWorkspaceId();
+      const year = this.annualYear();
+      this.annualUnsub?.();
+      this.annualUnsub = null;
+
+      if (!wsId || !this.fb.isConfigured) {
+        this.annualTransactions.set([]);
+        return;
+      }
+
+      const q = query(
+        collection(this.fb.db, `workspaces/${wsId}/transactions`),
+        where('year', '==', year),
+        orderBy('date', 'desc')
+      );
+      this.annualUnsub = onSnapshot(q, (snap) => {
+        this.annualTransactions.set(
+          snap.docs.map((d) => ({ ...(d.data() as Transaction), id: d.id }))
+        );
+      });
+    });
+  }
+
+  private computeWalletDeltas(tx: Pick<Transaction, 'type' | 'amount' | 'walletId' | 'toWalletId'>, sign: 1 | -1): Map<string, number> {
+    const deltas = new Map<string, number>();
+    const add = (walletId: string | undefined, val: number) => {
+      if (!walletId) return;
+      deltas.set(walletId, (deltas.get(walletId) ?? 0) + val * sign);
+    };
+
+    if (tx.type === 'expense') {
+      add(tx.walletId, -tx.amount);
+    } else if (tx.type === 'income' || tx.type === 'adjustment') {
+      add(tx.walletId, tx.amount);
+    } else if (tx.type === 'transfer') {
+      add(tx.walletId, -tx.amount);
+      add(tx.toWalletId, tx.amount);
+    }
+    return deltas;
+  }
+
+  private buildTransactionPayload(input: TransactionInput, id: string, createdBy: string, createdByName: string, createdAt: number): Transaction {
+    const d = new Date(input.date);
+    const year = d.getFullYear();
+    const month = d.getMonth() + 1;
+
+    const payload: Transaction = {
+      ...input,
+      id,
+      year,
+      month,
+      yearMonth: formatYearMonth(year, month),
+      createdBy,
+      createdByName,
+      createdAt,
+      updatedAt: Date.now(),
+    };
+
+    // Strip undefined fields because Firestore rejects undefined values
+    Object.keys(payload).forEach((k) => {
+      if ((payload as unknown as Record<string, unknown>)[k] === undefined) {
+        delete (payload as unknown as Record<string, unknown>)[k];
+      }
+    });
+
+    return payload;
+  }
+
+  async createTransaction(input: TransactionInput): Promise<void> {
+    const wsId = this.ws.activeWorkspaceId();
+    const user = this.auth.firebaseUser();
+    const profile = this.auth.userProfile();
+    if (!wsId || !user) throw new Error('Workspace atau user belum siap.');
+
+    const now = Date.now();
+    const txRef = doc(collection(this.fb.db, `workspaces/${wsId}/transactions`));
+    const payload = this.buildTransactionPayload(
+      input,
+      txRef.id,
+      user.uid,
+      profile?.displayName || user.displayName || user.email || 'Anggota',
+      now
+    );
+
+    const deltas = this.computeWalletDeltas(payload, 1);
+
+    await runTransaction(this.fb.db, async (fsTx) => {
+      const walletUpdates: Array<{ ref: ReturnType<typeof doc>; newBalance: number }> = [];
+      for (const [walletId, delta] of deltas.entries()) {
+        const wRef = doc(this.fb.db, `workspaces/${wsId}/wallets`, walletId);
+        const wSnap = await fsTx.get(wRef);
+        if (!wSnap.exists()) throw new Error('Dompet tidak ditemukan.');
+        const current = Number((wSnap.data() as Wallet).currentBalance) || 0;
+        walletUpdates.push({ ref: wRef, newBalance: current + delta });
+      }
+
+      fsTx.set(txRef, payload);
+      for (const upd of walletUpdates) {
+        fsTx.update(upd.ref, { currentBalance: upd.newBalance, updatedAt: now });
+      }
+    });
+  }
+
+  async updateTransaction(oldTx: Transaction, input: TransactionInput): Promise<void> {
+    const wsId = this.ws.activeWorkspaceId();
+    if (!wsId) throw new Error('Workspace belum aktif.');
+
+    const now = Date.now();
+    const txRef = doc(this.fb.db, `workspaces/${wsId}/transactions`, oldTx.id);
+    const updated = this.buildTransactionPayload(
+      input,
+      oldTx.id,
+      oldTx.createdBy,
+      oldTx.createdByName,
+      oldTx.createdAt
+    );
+
+    const netDeltas = this.computeWalletDeltas(oldTx, -1);
+    for (const [wId, delta] of this.computeWalletDeltas(updated, 1).entries()) {
+      netDeltas.set(wId, (netDeltas.get(wId) ?? 0) + delta);
+    }
+
+    await runTransaction(this.fb.db, async (fsTx) => {
+      const walletUpdates: Array<{ ref: ReturnType<typeof doc>; newBalance: number }> = [];
+      for (const [walletId, delta] of netDeltas.entries()) {
+        if (delta === 0) continue;
+        const wRef = doc(this.fb.db, `workspaces/${wsId}/wallets`, walletId);
+        const wSnap = await fsTx.get(wRef);
+        if (!wSnap.exists()) continue;
+        const current = Number((wSnap.data() as Wallet).currentBalance) || 0;
+        walletUpdates.push({ ref: wRef, newBalance: current + delta });
+      }
+
+      fsTx.set(txRef, updated);
+      for (const upd of walletUpdates) {
+        fsTx.update(upd.ref, { currentBalance: upd.newBalance, updatedAt: now });
+      }
+    });
+  }
+
+  async deleteTransaction(txItem: Transaction): Promise<void> {
+    const wsId = this.ws.activeWorkspaceId();
+    if (!wsId) throw new Error('Workspace belum aktif.');
+
+    const now = Date.now();
+    const txRef = doc(this.fb.db, `workspaces/${wsId}/transactions`, txItem.id);
+    const deltas = this.computeWalletDeltas(txItem, -1);
+
+    await runTransaction(this.fb.db, async (fsTx) => {
+      const walletUpdates: Array<{ ref: ReturnType<typeof doc>; newBalance: number }> = [];
+      for (const [walletId, delta] of deltas.entries()) {
+        const wRef = doc(this.fb.db, `workspaces/${wsId}/wallets`, walletId);
+        const wSnap = await fsTx.get(wRef);
+        if (!wSnap.exists()) continue;
+        const current = Number((wSnap.data() as Wallet).currentBalance) || 0;
+        walletUpdates.push({ ref: wRef, newBalance: current + delta });
+      }
+
+      fsTx.delete(txRef);
+      for (const upd of walletUpdates) {
+        fsTx.update(upd.ref, { currentBalance: upd.newBalance, updatedAt: now });
+      }
+    });
+  }
+}

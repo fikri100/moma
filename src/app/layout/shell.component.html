@@ -1,0 +1,149 @@
+<div class="app-shell">
+  <header class="top-toolbar">
+    <div class="toolbar-inner">
+      <div class="brand-cluster">
+        <a routerLink="/dashboard" class="brand-logo" aria-label="moma">m</a>
+        <div class="brand-meta">
+          <div class="brand-name">moma</div>
+          <button
+            type="button"
+            class="ws-switcher-btn"
+            *ngIf="ws.activeWorkspace() as activeWs"
+            [matMenuTriggerFor]="wsMenu"
+          >
+            <span class="sync-dot"></span>
+            <span class="ws-name-text">{{ activeWs.name }}</span>
+            <mat-icon>expand_more</mat-icon>
+          </button>
+          <mat-menu #wsMenu="matMenu">
+            <button
+              mat-menu-item
+              *ngFor="let item of ws.workspaces()"
+              (click)="ws.switchWorkspace(item.id)"
+            >
+              <mat-icon>
+                {{ item.id === ws.activeWorkspaceId() ? 'check_circle' : 'workspaces' }}
+              </mat-icon>
+              <span>{{ item.name }} ({{ item.type === 'shared' ? 'Keluarga' : 'Pribadi' }})</span>
+            </button>
+            <mat-divider></mat-divider>
+            <button mat-menu-item routerLink="/settings">
+              <mat-icon>add_circle_outline</mat-icon>
+              <span>Kelola / Buat Workspace</span>
+            </button>
+          </mat-menu>
+        </div>
+      </div>
+
+      <span class="spacer"></span>
+
+      <div class="period-controls">
+        <select
+          class="period-pill-select"
+          aria-label="Pilih Bulan"
+          [ngModel]="budget.selectedMonth()"
+          (ngModelChange)="onMonthChange(+$event)"
+        >
+          <option *ngFor="let m of months; let idx = index" [value]="idx + 1">
+            {{ m.slice(0, 3) }}
+          </option>
+        </select>
+
+        <select
+          class="period-pill-select"
+          aria-label="Pilih Tahun"
+          [ngModel]="budget.selectedYear()"
+          (ngModelChange)="onYearChange(+$event)"
+        >
+          <option *ngFor="let y of years" [value]="y">{{ y }}</option>
+        </select>
+      </div>
+
+      <button
+        mat-icon-button
+        *ngIf="ws.pendingInvites().length > 0"
+        [matMenuTriggerFor]="inviteMenu"
+        [matBadge]="ws.pendingInvites().length"
+        matBadgeColor="warn"
+        matTooltip="Undangan Workspace Masuk"
+      >
+        <mat-icon>notifications_none</mat-icon>
+      </button>
+      <mat-menu #inviteMenu="matMenu">
+        <div
+          class="invite-menu-item"
+          *ngFor="let inv of ws.pendingInvites()"
+          (click)="$event.stopPropagation()"
+        >
+          <div>
+            <strong>{{ inv.workspaceName }}</strong>
+            <div class="inv-sub">Dari {{ inv.invitedByName }} ({{ inv.role }})</div>
+          </div>
+          <button mat-flat-button color="primary" (click)="acceptInvite(inv)">Gabung</button>
+        </div>
+      </mat-menu>
+
+      <button class="avatar-pill" [matMenuTriggerFor]="userMenu" aria-label="Menu Akun">
+        <span class="avatar-circle">{{ userInitials }}</span>
+      </button>
+      <mat-menu #userMenu="matMenu">
+        <div class="user-menu-header" disabled>
+          <div>{{ auth.userProfile()?.email }}</div>
+          <small>Role: {{ ws.currentUserRole() }}</small>
+        </div>
+        <mat-divider></mat-divider>
+        <button mat-menu-item routerLink="/settings">
+          <mat-icon>group</mat-icon>
+          <span>Workspace &amp; Anggota</span>
+        </button>
+        <button mat-menu-item (click)="auth.logout()">
+          <mat-icon>logout</mat-icon>
+          <span>Keluar</span>
+        </button>
+      </mat-menu>
+    </div>
+  </header>
+
+  <main class="content-area">
+    <router-outlet></router-outlet>
+  </main>
+
+  <!-- Unified Bottom Navbar (Mobile & Desktop) -->
+  <nav class="bottom-nav" aria-label="Navigasi Utama">
+    <a
+      *ngFor="let item of leftBottomItems"
+      [routerLink]="item.path"
+      routerLinkActive="bottom-active"
+      class="bottom-nav-item"
+    >
+      <span class="nav-icon-squircle">
+        <mat-icon>{{ item.icon }}</mat-icon>
+      </span>
+      <span>{{ item.label }}</span>
+    </a>
+
+    <div class="bottom-center-slot">
+      <button
+        type="button"
+        class="center-gold-fab"
+        (click)="openQuickTransaction()"
+        aria-label="Catat Transaksi Harian"
+        matTooltip="Catat Transaksi Harian"
+      >
+        <mat-icon>add</mat-icon>
+      </button>
+    </div>
+
+    <a
+      *ngFor="let item of rightBottomItems"
+      [routerLink]="item.path"
+      routerLinkActive="bottom-active"
+      class="bottom-nav-item"
+    >
+      <span class="nav-icon-squircle">
+        <mat-icon>{{ item.icon }}</mat-icon>
+      </span>
+      <span>{{ item.label }}</span>
+    </a>
+  </nav>
+</div>
