@@ -6,6 +6,9 @@
   "hosting": {
     "site": "moma-ku",
     "public": "dist/moma/browser",
+    "predeploy": [
+      "npm run build"
+    ],
     "ignore": [
       "firebase.json",
       "**/.*",
