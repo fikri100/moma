@@ -18,12 +18,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
-      - name: Install firebase-admin temporarily
-        run: npm install --no-save firebase-admin
+      - name: Setup isolated sync runner
+        run: |
+          mkdir -p /tmp/moma-sync
+          cp scripts/sync-market-prices.mjs /tmp/moma-sync/
+          cd /tmp/moma-sync
+          npm init -y
+          npm install firebase-admin
 
       - name: Run market price sync
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node scripts/sync-market-prices.mjs
+        run: node /tmp/moma-sync/sync-market-prices.mjs

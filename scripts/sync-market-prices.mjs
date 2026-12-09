@@ -1,5 +1,5 @@
 /**
- * Sync market prices (IDX stocks, Gold Antam / XAU-IDR, and watched tickers)
+ * Sync market prices (IDX stocks, Gold XAU-IDR / Antam, and watched tickers)
  * into Firestore `marketPrices/latest` 3x a day (Pagi, Siang, Malam).
  *
  * Usage:
@@ -38,9 +38,27 @@ async function fetchYahooPrice(symbol) {
   return { price, changePct };
 }
 
-async function fetchAntamGold() {
+async function fetchSpotGoldUsdPerOz() {
   try {
-    const res = await fetch('https://emas.maulanar.my.id/api/prices/today/antam');
+    const q = await fetchYahooPrice('GC=F');
+    return { price: q.price, changePct: q.changePct, source: 'Yahoo Finance (GC=F)' };
+  } catch {
+    const res = await fetch('https://api.gold-api.com/price/XAU');
+    if (!res.ok) throw new Error(`gold-api HTTP ${res.status}`);
+    const data = await res.json();
+    const price = Number(data?.price);
+    if (!Number.isFinite(price) || price <= 0) throw new Error('Invalid gold-api price');
+    return { price, changePct: undefined, source: 'gold-api.com (XAU)' };
+  }
+}
+
+async function fetchAntamGoldOptional() {
+  const apiKey = process.env.EMAS_API_KEY;
+  if (!apiKey) return null;
+  try {
+    const res = await fetch('https://emas.maulanar.my.id/api/prices/today/antam', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
     if (!res.ok) return null;
     const data = await res.json();
     const row = Array.isArray(data?.data) ? data.data[0] : data?.data;
@@ -75,7 +93,13 @@ async function main() {
     throw new Error('FIREBASE_SERVICE_ACCOUNT secret is missing.');
   }
 
-  const serviceAccount = JSON.parse(rawCreds);
+  let serviceAccount;
+  try {
+    serviceAccount = JSON.parse(rawCreds);
+  } catch {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON.');
+  }
+
   if (!getApps().length) {
     initializeApp({ credential: cert(serviceAccount) });
   }
@@ -83,17 +107,17 @@ async function main() {
   const now = Date.now();
   const prices = {};
 
-  // 1. Spot Gold in IDR per gram via Yahoo (GC=F oz * USDIDR=X / 31.1034768)
+  // 1. Spot Gold in IDR per gram ((USD/oz * USD/IDR) / 31.1034768)
   try {
     const [goldOz, usdIdr] = await Promise.all([
-      fetchYahooPrice('GC=F'),
+      fetchSpotGoldUsdPerOz(),
       fetchYahooPrice('USDIDR=X'),
     ]);
     const idrPerGram = Math.round((goldOz.price * usdIdr.price) / 31.1034768);
     prices['XAU_IDR'] = {
       price: idrPerGram,
       currency: 'IDR',
-      source: 'Yahoo Finance (XAU/IDR)',
+      source: goldOz.source,
       label: 'Emas Spot / gram',
       ...(goldOz.changePct !== undefined ? { changePct: Number(goldOz.changePct.toFixed(2)) } : {}),
       updatedAt: now,
@@ -102,8 +126,8 @@ async function main() {
     console.warn('Failed XAU_IDR sync:', err.message);
   }
 
-  // 2. Antam Gold per gram (with XAU_IDR fallback if community endpoint unavailable)
-  const antam = await fetchAntamGold();
+  // 2. Antam Gold per gram (with XAU_IDR spot fallback)
+  const antam = await fetchAntamGoldOptional();
   if (antam) {
     prices['GOLD_ANTAM'] = {
       price: antam.price,
