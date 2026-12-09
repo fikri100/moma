@@ -1,3 +1,57 @@
+.year-bar-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(20, 20, 19, 0.08);
+}
+
+.year-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #57534e;
+}
+
+.year-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #f8f6f2;
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.yr-step-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: #ffffff;
+  color: #141413;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.yr-value {
+  min-width: 48px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #141413;
+}
+
 .card-top-actions {
   display: flex;
   justify-content: space-between;

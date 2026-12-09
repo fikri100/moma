@@ -1,10 +1,23 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { ActivatedRoute } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { Transaction, TransactionType } from '../../core/models/moma.models';
 import { BudgetService } from '../../core/services/budget.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { WalletService } from '../../core/services/wallet.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
-import { getMonthName } from '../../core/utils/budget-calculator';
+import {
+  endOfDayEpoch,
+  formatCycleRangeLabel,
+  getMonthName,
+  startOfDayEpoch,
+} from '../../core/utils/budget-calculator';
+import {
+  DateRangeDialogComponent,
+  DateRangeDialogResult,
+} from '../../shared/components/date-range-dialog.component';
+import { ConfirmService } from '../../shared/services/confirm.service';
 import { ToastService } from '../../shared/services/toast.service';
 import { TransactionModalService } from '../../shared/services/transaction-modal.service';
 
@@ -26,15 +39,36 @@ export class TransactionsComponent {
   readonly budget = inject(BudgetService);
   readonly walletService = inject(WalletService);
   readonly txService = inject(TransactionService);
+  private readonly dialog = inject(MatDialog);
+  private readonly route = inject(ActivatedRoute);
   private readonly txModal = inject(TransactionModalService);
+  private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
 
   readonly filterType = signal<'all' | TransactionType>('all');
   readonly filterWalletId = signal<string>('all');
   readonly searchText = signal<string>('');
+  readonly filterStartDate = signal<Date | null>(null);
+  readonly filterEndDate = signal<Date | null>(null);
+  readonly rangeTransactions = signal<Transaction[]>([]);
+
+  readonly hasDateFilter = computed(
+    () => Boolean(this.filterStartDate() && this.filterEndDate())
+  );
+
+  readonly dateRangeLabel = computed(() => {
+    const start = this.filterStartDate();
+    const end = this.filterEndDate();
+    if (!start || !end) return '';
+    return formatCycleRangeLabel(start, end);
+  });
 
   readonly monthLabel = computed(
     () => `${getMonthName(this.budget.selectedMonth())} ${this.budget.selectedYear()}`
+  );
+
+  private readonly sourceTransactions = computed(() =>
+    this.hasDateFilter() ? this.rangeTransactions() : this.txService.monthlyTransactions()
   );
 
   readonly filteredTransactions = computed(() => {
@@ -42,11 +76,11 @@ export class TransactionsComponent {
     const wId = this.filterWalletId();
     const q = this.searchText().trim().toLowerCase();
 
-    return this.txService.monthlyTransactions().filter((tx) => {
+    return this.sourceTransactions().filter((tx) => {
       if (type !== 'all' && tx.type !== type) return false;
       if (wId !== 'all' && tx.walletId !== wId && tx.toWalletId !== wId) return false;
       if (q) {
-        const hay = `${tx.description} ${tx.budgetItemName ?? ''} ${tx.incomeSourceName ?? ''} ${tx.walletName}`.toLowerCase();
+        const hay = `${tx.description} ${tx.budgetItemName ?? ''} ${tx.incomeSourceName ?? ''} ${tx.walletName} ${tx.toWalletName ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -95,10 +129,61 @@ export class TransactionsComponent {
       .reduce((sum, t) => sum + t.amount, 0)
   );
 
+  constructor() {
+    const initialWallet = this.route.snapshot.queryParamMap.get('wallet');
+    if (initialWallet) {
+      this.filterWalletId.set(initialWallet);
+    }
+
+    effect((onCleanup) => {
+      const wsId = this.ws.activeWorkspaceId();
+      const start = this.filterStartDate();
+      const end = this.filterEndDate();
+
+      if (!wsId || !start || !end) {
+        this.rangeTransactions.set([]);
+        return;
+      }
+
+      const unsub = this.txService.watchDateRange(
+        startOfDayEpoch(start),
+        endOfDayEpoch(end),
+        (items) => this.rangeTransactions.set(items),
+        (msg) => this.toast.error(`Gagal memuat transaksi: ${msg}`)
+      );
+      onCleanup(() => unsub());
+    });
+  }
+
   private toDateKey(d: Date): string {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
       d.getDate()
     ).padStart(2, '0')}`;
+  }
+
+  async openDateRangeFilter(): Promise<void> {
+    const res = await firstValueFrom(
+      this.dialog
+        .open(DateRangeDialogComponent, {
+          width: '380px',
+          maxWidth: '94vw',
+          panelClass: 'moma-rounded-dialog',
+          data: {
+            startDate: this.filterStartDate(),
+            endDate: this.filterEndDate(),
+          },
+        })
+        .afterClosed()
+    );
+    if (!res) return;
+    const picked = res as DateRangeDialogResult;
+    this.filterStartDate.set(picked.startDate);
+    this.filterEndDate.set(picked.endDate);
+  }
+
+  clearDateRange(): void {
+    this.filterStartDate.set(null);
+    this.filterEndDate.set(null);
   }
 
   openEdit(tx: Transaction): void {
@@ -106,12 +191,33 @@ export class TransactionsComponent {
   }
 
   async deleteTx(tx: Transaction): Promise<void> {
+    const confirmed = await this.confirm.ask({
+      title: 'Hapus Transaksi?',
+      message: `Transaksi "${tx.description || this.typeLabel(tx.type)}" akan dihapus dan saldo dompet akan dikembalikan.`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      warn: true,
+    });
+    if (!confirmed) return;
     try {
       await this.txService.deleteTransaction(tx);
       this.toast.success('Transaksi dihapus dan saldo dompet dikembalikan');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Gagal menghapus transaksi';
       this.toast.error(msg);
+    }
+  }
+
+  typeIcon(type: TransactionType): string {
+    switch (type) {
+      case 'income':
+        return 'south_west';
+      case 'transfer':
+        return 'swap_horiz';
+      case 'adjustment':
+        return 'tune';
+      default:
+        return 'shopping_bag';
     }
   }
 

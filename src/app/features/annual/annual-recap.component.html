@@ -10,6 +10,19 @@
     </div>
   </div>
 
+  <div class="year-bar-wrap">
+    <span class="year-label">Tahun Rekap</span>
+    <div class="year-stepper">
+      <button type="button" class="yr-step-btn" (click)="stepYear(-1)" aria-label="Tahun sebelumnya">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <span class="yr-value mono-num">{{ selectedYear() }}</span>
+      <button type="button" class="yr-step-btn" (click)="stepYear(1)" aria-label="Tahun berikutnya">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </div>
+  </div>
+
   <div class="kpi-grid">
     <mat-card class="kpi-card">
       <div class="kpi-label">Total Setahun ({{ txService.annualYear() }})</div>

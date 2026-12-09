@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import {
   collection,
+  deleteDoc,
   doc,
   getDocs,
   limit,
@@ -9,6 +10,7 @@ import {
   query,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { createDefaultWallets } from '../data/default-seed';
@@ -121,5 +123,25 @@ export class WalletService {
       ...patch,
       updatedAt: Date.now(),
     });
+  }
+
+  async hasTransactions(walletId: string): Promise<boolean> {
+    const wsId = this.ws.activeWorkspaceId();
+    if (!wsId) return false;
+    const txCol = collection(this.fb.db, `workspaces/${wsId}/transactions`);
+    const [asSource, asTarget] = await Promise.all([
+      getDocs(query(txCol, where('walletId', '==', walletId), limit(1))),
+      getDocs(query(txCol, where('toWalletId', '==', walletId), limit(1))),
+    ]);
+    return !asSource.empty || !asTarget.empty;
+  }
+
+  async deleteWallet(walletId: string): Promise<void> {
+    const wsId = this.ws.activeWorkspaceId();
+    if (!wsId) throw new Error('Workspace belum aktif.');
+    if (this.wallets().length <= 1) {
+      throw new Error('Minimal harus tersisa 1 dompet atau rekening.');
+    }
+    await deleteDoc(doc(this.fb.db, `workspaces/${wsId}/wallets`, walletId));
   }
 }

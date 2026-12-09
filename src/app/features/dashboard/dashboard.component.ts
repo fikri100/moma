@@ -1,5 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { ChartConfiguration } from 'chart.js';
+import { Transaction } from '../../core/models/moma.models';
 import { BudgetService } from '../../core/services/budget.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { WalletService } from '../../core/services/wallet.service';
@@ -19,6 +21,7 @@ export class DashboardComponent {
   readonly walletService = inject(WalletService);
   readonly txService = inject(TransactionService);
   private readonly txModal = inject(TransactionModalService);
+  private readonly router = inject(Router);
 
   readonly heroMode = signal<'cashflow' | 'wallets' | 'plan'>('cashflow');
 
@@ -46,6 +49,7 @@ export class DashboardComponent {
   );
 
   readonly pendingPlannedIncomes = computed(() => {
+    if (!this.budget.periodExistsInDb()) return [];
     const txs = this.txService.monthlyTransactions().filter((t) => t.type === 'income');
     const planned = this.budget.activeBudgetOrTemplate().incomes ?? [];
 
@@ -87,13 +91,14 @@ export class DashboardComponent {
   });
 
   readonly heroCaption = computed(() => {
+    const range = this.budget.selectedCycleInfo().rangeLabel;
     switch (this.heroMode()) {
       case 'wallets':
         return `TOTAL SALDO DOMPET · ${this.walletService.activeWallets().length} AKUN`;
       case 'plan':
-        return `RENCANA PENGHASILAN · ${this.monthUpper()}`;
+        return `RENCANA · ${this.monthUpper()} (${range})`;
       default:
-        return `NET CASH FLOW · ${this.monthUpper()}`;
+        return `NET CASH FLOW · ${this.monthUpper()} (${range})`;
     }
   });
 
@@ -103,7 +108,7 @@ export class DashboardComponent {
 
   readonly sparklineData = computed<ChartConfiguration['data']>(() => {
     const txs = [...this.txService.monthlyTransactions()].sort((a, b) => a.date - b.date);
-    const dayMap = new Map<number, number>();
+    const dayMap = new Map<string, { label: string; value: number }>();
     let running = 0;
 
     if (txs.length === 0) {
@@ -124,18 +129,20 @@ export class DashboardComponent {
     }
 
     for (const t of txs) {
-      const day = new Date(t.date).getDate();
+      const dt = new Date(t.date);
+      const key = `${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`;
+      const label = `${dt.getDate()} ${getMonthName(dt.getMonth() + 1).slice(0, 3)}`;
       const delta = t.type === 'income' ? t.amount : t.type === 'expense' ? -t.amount : 0;
       running += delta;
-      dayMap.set(day, running);
+      dayMap.set(key, { label, value: running });
     }
 
-    const entries = Array.from(dayMap.entries());
+    const entries = Array.from(dayMap.values());
     return {
-      labels: entries.map(([d]) => `Tgl ${d}`),
+      labels: entries.map((e) => e.label),
       datasets: [
         {
-          data: entries.map(([, v]) => v),
+          data: entries.map((e) => e.value),
           borderColor: '#d99b26',
           backgroundColor: 'rgba(224, 161, 44, 0.2)',
           fill: true,
@@ -208,5 +215,14 @@ export class DashboardComponent {
       incomeSourceId: incomeId,
       amount: remainingAmount > 0 ? remainingAmount : undefined,
     });
+  }
+
+  openWalletTransactions(walletId: string): void {
+    void this.router.navigate(['/transactions'], { queryParams: { wallet: walletId } });
+  }
+
+  openRecentTransaction(tx: Transaction): void {
+    if (!this.ws.canEdit()) return;
+    this.txModal.openEdit(tx);
   }
 }

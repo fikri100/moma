@@ -1,11 +1,16 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { WorkspaceInvite } from '../core/models/moma.models';
 import { AuthService } from '../core/services/auth.service';
 import { BudgetService } from '../core/services/budget.service';
 import { WorkspaceService } from '../core/services/workspace.service';
-import { INDONESIAN_MONTHS } from '../core/utils/budget-calculator';
+import {
+  INDONESIAN_MONTHS,
+  addMonthsToPeriod,
+  formatYearMonth,
+  getMonthName,
+} from '../core/utils/budget-calculator';
 import { ToastService } from '../shared/services/toast.service';
 import { TransactionModalService } from '../shared/services/transaction-modal.service';
 
@@ -27,7 +32,16 @@ export class ShellComponent {
   readonly isMobile = signal<boolean>(false);
 
   readonly months = INDONESIAN_MONTHS;
-  readonly years = this.buildYears();
+  readonly pickerYear = signal<number>(new Date().getFullYear());
+
+  readonly selectedPeriodShortLabel = computed(() => {
+    const shortM = getMonthName(this.budget.selectedMonth()).slice(0, 3);
+    return `${shortM} ${this.budget.selectedYear()}`;
+  });
+
+  readonly isViewingCurrentCycle = computed(
+    () => this.budget.selectedYearMonth() === this.budget.currentActiveCycle().id
+  );
 
   readonly leftBottomItems = [
     { path: '/dashboard', label: 'Home', icon: 'home' },
@@ -39,6 +53,18 @@ export class ShellComponent {
     { path: '/budget', label: 'Budget', icon: 'pie_chart' },
   ];
 
+  readonly activeCycleMonthLabel = computed(() => {
+    const c = this.budget.currentActiveCycle();
+    return `${getMonthName(c.month)} ${c.year}`;
+  });
+
+  readonly nextCycleMonthLabel = computed(() => {
+    const c = this.budget.nextCycleInfo();
+    return `${getMonthName(c.month)} ${c.year}`;
+  });
+
+  private readonly promptedCycles = new Set<string>();
+
   constructor() {
     this.breakpointObserver
       .observe(['(max-width: 767px)'])
@@ -46,11 +72,24 @@ export class ShellComponent {
       .subscribe((res) => {
         this.isMobile.set(res.matches);
       });
-  }
 
-  private buildYears(): number[] {
-    const current = new Date().getFullYear();
-    return [current - 1, current, current + 1, current + 2];
+    effect(() => {
+      const wsId = this.ws.activeWorkspaceId();
+      const needs = this.budget.needsCurrentCycleSetup();
+      const canEdit = this.ws.canEdit();
+      const cycle = this.budget.currentActiveCycle();
+
+      if (!wsId || !needs || !canEdit) return;
+      const key = `${wsId}:${cycle.id}`;
+      if (this.promptedCycles.has(key)) return;
+      this.promptedCycles.add(key);
+
+      setTimeout(() => {
+        if (this.budget.needsCurrentCycleSetup()) {
+          void this.txModal.openPaydaySetup({ year: cycle.year, month: cycle.month });
+        }
+      }, 150);
+    });
   }
 
   get userInitials(): string {
@@ -58,16 +97,57 @@ export class ShellComponent {
     return name.trim().charAt(0).toUpperCase();
   }
 
-  onMonthChange(monthIndexOneBased: number): void {
-    this.budget.setPeriod(this.budget.selectedYear(), monthIndexOneBased);
+  stepPeriod(delta: number): void {
+    const next = addMonthsToPeriod(
+      this.budget.selectedYear(),
+      this.budget.selectedMonth(),
+      delta
+    );
+    this.budget.setPeriod(next.year, next.month);
   }
 
-  onYearChange(year: number): void {
-    this.budget.setPeriod(year, this.budget.selectedMonth());
+  syncPickerYear(): void {
+    this.pickerYear.set(this.budget.selectedYear());
+  }
+
+  shiftPickerYear(delta: number): void {
+    this.pickerYear.update((y) => y + delta);
+  }
+
+  selectCycleMonth(monthOneBased: number): void {
+    this.budget.setPeriod(this.pickerYear(), monthOneBased);
+  }
+
+  jumpToCurrentCycle(): void {
+    this.budget.goToCurrentCycle();
+    this.pickerYear.set(this.budget.selectedYear());
+  }
+
+  isPeriodSaved(year: number, monthOneBased: number): boolean {
+    return this.budget.periodsById().has(formatYearMonth(year, monthOneBased));
+  }
+
+  isCurrentCycleCell(year: number, monthOneBased: number): boolean {
+    const active = this.budget.currentActiveCycle();
+    return active.year === year && active.month === monthOneBased;
+  }
+
+  isSelectedCycleCell(year: number, monthOneBased: number): boolean {
+    return this.budget.selectedYear() === year && this.budget.selectedMonth() === monthOneBased;
   }
 
   async openQuickTransaction(): Promise<void> {
     await this.txModal.openNew('expense');
+  }
+
+  async openCurrentCycleSetup(): Promise<void> {
+    const c = this.budget.currentActiveCycle();
+    await this.txModal.openPaydaySetup({ year: c.year, month: c.month });
+  }
+
+  async openEarlyPaydaySetup(): Promise<void> {
+    const c = this.budget.nextCycleInfo();
+    await this.txModal.openPaydaySetup({ year: c.year, month: c.month, isEarlyPayday: true });
   }
 
   async acceptInvite(invite: WorkspaceInvite): Promise<void> {

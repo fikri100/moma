@@ -1,3 +1,17 @@
+<div class="dialog-title-bar" mat-dialog-title>
+  <span class="dialog-title-text">{{ isEdit ? 'Edit Transaksi' : 'Catat Transaksi' }}</span>
+  <button
+    type="button"
+    mat-icon-button
+    mat-dialog-close
+    class="dialog-close-btn"
+    [disabled]="saving()"
+    aria-label="Tutup popup"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
 <mat-dialog-content>
   <div class="dialog-wrap">
     <div class="segmented-bar">
@@ -42,10 +56,11 @@
       <div class="amount-input-row">
         <span class="rp-label">Rp</span>
         <input
-          type="number"
-          inputmode="decimal"
+          type="text"
+          [attr.inputmode]="type === 'adjustment' ? 'text' : 'numeric'"
           class="hero-num-input"
-          [(ngModel)]="amount"
+          [ngModel]="amountText"
+          (ngModelChange)="onAmountTextChange($event)"
           placeholder="0"
           autofocus
         />
@@ -98,7 +113,11 @@
       </div>
     </div>
 
-    <mat-form-field appearance="outline" *ngIf="type === 'income' && incomeSourceId === 'custom'">
+    <mat-form-field
+      appearance="outline"
+      subscriptSizing="dynamic"
+      *ngIf="type === 'income' && incomeSourceId === 'custom'"
+    >
       <mat-label>Nama Sumber Penghasilan</mat-label>
       <input matInput [(ngModel)]="customIncomeName" placeholder="Mis. Bonus / Freelance" />
     </mat-form-field>
@@ -137,15 +156,39 @@
       </div>
     </div>
 
+    <div *ngIf="type === 'transfer' && savingsOptions.length > 0">
+      <div class="field-label">ALOKASI TABUNGAN / INVESTASI (OPSIONAL)</div>
+      <div class="chip-wrap">
+        <button
+          type="button"
+          class="pill-chip"
+          [class.active]="!transferBudgetItemId"
+          (click)="transferBudgetItemId = ''"
+        >
+          Transfer Biasa (Top-up)
+        </button>
+        <button
+          type="button"
+          class="pill-chip"
+          *ngFor="let s of savingsOptions"
+          [class.active]="transferBudgetItemId === s.id"
+          (click)="transferBudgetItemId = s.id"
+        >
+          {{ s.name }}
+        </button>
+      </div>
+    </div>
+
     <div class="row-inputs">
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Tanggal</mat-label>
         <input matInput [matDatepicker]="picker" [(ngModel)]="dateValue" />
         <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
         <mat-datepicker #picker></mat-datepicker>
+        <mat-hint>Siklus: {{ resolvedCycleLabel }}</mat-hint>
       </mat-form-field>
 
-      <mat-form-field appearance="outline">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>Catatan</mat-label>
         <input matInput [(ngModel)]="description" placeholder="Keterangan singkat" />
       </mat-form-field>
@@ -153,9 +196,17 @@
   </div>
 </mat-dialog-content>
 
-<mat-dialog-actions align="end">
-  <button mat-button mat-dialog-close [disabled]="saving()">Batal</button>
-  <button mat-flat-button color="primary" (click)="submit()" [disabled]="!canSubmit">
+<div class="tx-dialog-actions" mat-dialog-actions>
+  <button mat-stroked-button class="tx-action-btn" mat-dialog-close [disabled]="saving()">
+    Batal
+  </button>
+  <button
+    mat-flat-button
+    color="primary"
+    class="tx-action-btn"
+    (click)="submit()"
+    [disabled]="!canSubmit"
+  >
     {{ saving() ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan' : 'Simpan' }}
   </button>
-</mat-dialog-actions>
+</div>

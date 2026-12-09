@@ -6,6 +6,14 @@
   margin-bottom: 12px;
 }
 
+.insight-range-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #78716c;
+}
+
 .insight-total {
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-size: clamp(1.35rem, 5.5vw, 1.7rem);
@@ -94,4 +102,39 @@
   strong {
     color: #141413;
   }
+}
+
+.empty-filter-msg {
+  padding: 16px;
+  border-radius: 14px;
+  background: #f8f6f2;
+  color: #78716c;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.chart-acc-head {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chart-acc-sub {
+  display: block;
+  font-size: 0.75rem;
+  color: #78716c;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.chart-chevron {
+  color: #78716c;
+  flex-shrink: 0;
 }

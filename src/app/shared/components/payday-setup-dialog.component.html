@@ -1,0 +1,217 @@
+<div class="dialog-title-bar" mat-dialog-title>
+  <span class="dialog-title-text">Setup Budget · {{ cycleMonthLabel() }}</span>
+  <button
+    type="button"
+    mat-icon-button
+    mat-dialog-close
+    class="dialog-close-btn"
+    [disabled]="saving()"
+    aria-label="Tutup popup"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content>
+  <div class="setup-wrap">
+    <div class="cycle-pill" [class.early]="data.isEarlyPayday">
+      <span class="cycle-dot"></span>
+      <span class="cycle-pill-text">
+        <ng-container *ngIf="data.isEarlyPayday">Gajian Lebih Awal · </ng-container>
+        Berlaku {{ cycleRangePreview() }}
+      </span>
+    </div>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="compact-field">
+      <mat-label>Tanggal Mulai Siklus / Gajian</mat-label>
+      <input
+        matInput
+        [matDatepicker]="cyclePicker"
+        [ngModel]="cycleStartDate()"
+        (ngModelChange)="onCycleStartDateChange($event)"
+      />
+      <mat-datepicker-toggle matSuffix [for]="cyclePicker"></mat-datepicker-toggle>
+      <mat-datepicker #cyclePicker></mat-datepicker>
+    </mat-form-field>
+
+    <!-- Gaji Pokok -->
+    <div class="salary-box">
+      <div class="box-head">
+        <span class="field-label">Pemasukan Siklus Ini</span>
+        <span class="total-pill mono-num">Total: {{ liveSummary().totalPlannedIncome | rupiah }}</span>
+      </div>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="salary-field">
+        <mat-label>Nominal Gaji (Rp) *</mat-label>
+        <input
+          matInput
+          type="text"
+          inputmode="numeric"
+          class="text-right mono-num"
+          placeholder="0"
+          [ngModel]="formatMoney(salaryAmount())"
+          (ngModelChange)="updateSalaryAmount($event)"
+        />
+        <mat-hint
+          *ngIf="validationTried() && salaryAmount() <= 0"
+          class="field-err"
+        >
+          Nominal Gaji wajib diisi (lebih dari Rp 0).
+        </mat-hint>
+      </mat-form-field>
+
+      <div class="extra-incomes" *ngIf="extraIncomes().length > 0">
+        <div class="field-label" style="margin-top: 6px">Tambahan</div>
+        <div class="mini-row" *ngFor="let inc of extraIncomes()">
+          <span class="mini-name">{{ inc.name || 'Sumber Tambahan' }}</span>
+          <input
+            class="inline-num"
+            type="text"
+            inputmode="numeric"
+            placeholder="0"
+            [ngModel]="formatMoney(inc.plannedAmount)"
+            (ngModelChange)="updateIncomeAmount(inc.id, $event)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Pos Anggaran -->
+    <div class="acc-stack">
+      <div class="sub-acc">
+        <button type="button" class="sub-acc-head" (click)="showFixed.set(!showFixed())">
+          <div class="sub-acc-left">
+            <span class="acc-accent fixed"></span>
+            <span>Pengeluaran Wajib ({{ draft().fixedItems.length }})</span>
+          </div>
+          <div class="sub-acc-right">
+            <strong class="mono-num">{{ liveSummary().subtotalFixed | rupiah }}</strong>
+            <mat-icon>{{ showFixed() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </div>
+        </button>
+        <div class="sub-acc-body" *ngIf="showFixed()">
+          <div class="mini-row" *ngFor="let f of draft().fixedItems">
+            <input
+              class="inline-text"
+              [class.invalid-input]="validationTried() && !f.name.trim()"
+              [ngModel]="f.name"
+              (ngModelChange)="updateFixedName(f.id, $event)"
+              placeholder="Nama pos wajib"
+            />
+            <input
+              class="inline-num"
+              type="text"
+              inputmode="numeric"
+              placeholder="0"
+              [ngModel]="formatMoney(f.fixedAmount)"
+              (ngModelChange)="updateFixedAmount(f.id, $event)"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="sub-acc">
+        <button type="button" class="sub-acc-head" (click)="showVariable.set(!showVariable())">
+          <div class="sub-acc-left">
+            <span class="acc-accent variable"></span>
+            <span>Alokasi Sisa ({{ expenseVariableItems().length }})</span>
+          </div>
+          <div class="sub-acc-right">
+            <strong class="mono-num">
+              {{ expenseVariablePercent() | number: '1.0-1' }}% · {{ expenseVariableAmount() | rupiah }}
+            </strong>
+            <mat-icon>{{ showVariable() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </div>
+        </button>
+        <div class="sub-acc-body" *ngIf="showVariable()">
+          <div class="item-stack" *ngFor="let v of expenseVariableItems()">
+            <div class="mini-row">
+              <input
+                class="inline-text"
+                [class.invalid-input]="validationTried() && !v.name.trim()"
+                [ngModel]="v.name"
+                (ngModelChange)="updateVariableName(v.id, $event)"
+                placeholder="Nama pos"
+              />
+              <div class="pct-input-wrap">
+                <input
+                  class="inline-num pct-num"
+                  type="number"
+                  inputmode="decimal"
+                  [ngModel]="v.percentOfRemaining"
+                  (ngModelChange)="updateVariablePercent(v.id, $event)"
+                />
+                <span>%</span>
+              </div>
+            </div>
+            <div class="item-rp-hint mono-num">= {{ getAllocatedAmount(v.id) | rupiah }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sub-acc">
+        <button type="button" class="sub-acc-head" (click)="showSavings.set(!showSavings())">
+          <div class="sub-acc-left">
+            <span class="acc-accent savings"></span>
+            <span>Tabungan &amp; Investasi ({{ savingsItems().length }})</span>
+          </div>
+          <div class="sub-acc-right">
+            <strong class="mono-num">
+              {{ savingsPercent() | number: '1.0-1' }}% · {{ savingsAmount() | rupiah }}
+            </strong>
+            <mat-icon>{{ showSavings() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </div>
+        </button>
+        <div class="sub-acc-body" *ngIf="showSavings()">
+          <div class="item-stack" *ngFor="let s of savingsItems()">
+            <div class="mini-row">
+              <input
+                class="inline-text"
+                [class.invalid-input]="validationTried() && !s.name.trim()"
+                [ngModel]="s.name"
+                (ngModelChange)="updateVariableName(s.id, $event)"
+                placeholder="Nama pos tabungan/investasi"
+              />
+              <div class="pct-input-wrap">
+                <input
+                  class="inline-num pct-num"
+                  type="number"
+                  inputmode="decimal"
+                  [ngModel]="s.percentOfRemaining"
+                  (ngModelChange)="updateVariablePercent(s.id, $event)"
+                />
+                <span>%</span>
+              </div>
+            </div>
+            <div class="item-rp-hint mono-num">= {{ getAllocatedAmount(s.id) | rupiah }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="warn-hint" *ngIf="!liveSummary().isBalanced">
+      <mat-icon>warning_amber</mat-icon>
+      <span>{{ liveSummary().allocationStatusText }}</span>
+    </div>
+  </div>
+</mat-dialog-content>
+
+<div class="dialog-actions-row" mat-dialog-actions>
+  <button
+    mat-stroked-button
+    class="edit-full-btn"
+    (click)="openFullBudgetEditor()"
+    [disabled]="saving()"
+  >
+    Edit Lengkap
+  </button>
+  <button
+    mat-flat-button
+    color="primary"
+    class="primary-setup-btn"
+    (click)="confirmSetup()"
+    [disabled]="saving()"
+  >
+    {{ saving() ? 'Menyimpan...' : alreadyConfigured() ? 'Simpan Perubahan' : 'Simpan' }}
+  </button>
+</div>

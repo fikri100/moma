@@ -8,6 +8,11 @@ import {
 } from '../../core/models/moma.models';
 import { BudgetService } from '../../core/services/budget.service';
 import { TransactionInput, TransactionService } from '../../core/services/transaction.service';
+import {
+  formatThousandsId,
+  getMonthName,
+  parseThousandsId,
+} from '../../core/utils/budget-calculator';
 import { ToastService } from '../services/toast.service';
 
 export interface TransactionDialogData {
@@ -26,22 +31,49 @@ export interface TransactionDialogData {
   templateUrl: './transaction-dialog.component.html',
   styles: [
     `
+      .dialog-title-bar {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .dialog-title-text {
+        min-width: 0;
+        flex: 1;
+      }
+      .dialog-close-btn {
+        width: 34px !important;
+        height: 34px !important;
+        padding: 0 !important;
+        border-radius: 30% !important;
+        background: #f3efe7;
+        color: #141413;
+        flex-shrink: 0;
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        mat-icon {
+          font-size: 19px;
+          width: 19px;
+          height: 19px;
+        }
+      }
       .dialog-wrap {
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: 12px;
         width: 100%;
-        padding-top: 4px;
+        padding-top: 2px;
       }
       .amount-hero {
         text-align: center;
         background: #f8f6f2;
         border-radius: 18px;
-        padding: 14px 12px;
+        padding: 12px 12px;
         border: 1px solid rgba(20, 20, 19, 0.06);
       }
       .amount-prefix {
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.06em;
@@ -56,17 +88,17 @@ export interface TransactionDialogData {
       }
       .rp-label {
         font-family: 'Plus Jakarta Sans', sans-serif;
-        font-size: 1.5rem;
+        font-size: 1.4rem;
         font-weight: 800;
         color: #78716c;
       }
       .hero-num-input {
-        width: min(210px, 60vw);
+        width: min(220px, 62vw);
         border: none;
         outline: none;
         background: transparent;
         font-family: 'Plus Jakarta Sans', sans-serif;
-        font-size: clamp(1.45rem, 6.8vw, 2rem);
+        font-size: clamp(1.4rem, 6.4vw, 1.9rem);
         font-weight: 800;
         color: #141413;
         text-align: center;
@@ -91,13 +123,25 @@ export interface TransactionDialogData {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
-        max-height: 128px;
+        max-height: 106px;
         overflow-y: auto;
       }
       .row-inputs {
         display: grid;
         grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .tx-dialog-actions {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
         gap: 8px;
+        padding: 8px 18px 18px !important;
+        margin: 0 !important;
+      }
+      .tx-action-btn {
+        height: 44px !important;
+        border-radius: 999px !important;
+        font-weight: 700 !important;
       }
       @media (max-width: 480px) {
         .row-inputs {
@@ -119,14 +163,17 @@ export class TransactionDialogComponent {
   type: TransactionType;
   dateValue: Date;
   amount: number | null;
+  amountText = '';
   description: string;
   walletId: string;
   toWalletId: string;
   budgetItemId: string;
+  transferBudgetItemId: string;
   incomeSourceId: string;
   customIncomeName = '';
 
   readonly budgetOptions: Array<{ id: string; name: string; category: string }>;
+  readonly savingsOptions: Array<{ id: string; name: string; category: string }>;
 
   constructor(@Inject(MAT_DIALOG_DATA) public readonly data: TransactionDialogData) {
     const tx = data.transaction;
@@ -145,14 +192,24 @@ export class TransactionDialogComponent {
       })),
     ];
 
+    this.savingsOptions = (data.period.variableItems ?? [])
+      .filter((v) => v.group === 'savings_investment')
+      .map((v) => ({
+        id: v.id,
+        name: v.name,
+        category: v.categoryLabel,
+      }));
+
     this.type = tx?.type ?? data.defaultType ?? 'expense';
     this.dateValue = tx ? new Date(tx.date) : data.defaultDate ?? new Date();
     this.amount = tx ? tx.amount : data.defaultAmount ?? null;
+    this.amountText = formatThousandsId(this.amount, this.type === 'adjustment');
     this.description = tx?.description ?? '';
     this.walletId = tx?.walletId ?? data.wallets[0]?.id ?? '';
     this.toWalletId =
       tx?.toWalletId ?? data.wallets.find((w) => w.id !== this.walletId)?.id ?? '';
     this.budgetItemId = tx?.budgetItemId ?? this.budgetOptions[0]?.id ?? '';
+    this.transferBudgetItemId = tx?.type === 'transfer' ? (tx.budgetItemId ?? '') : '';
     this.incomeSourceId =
       tx?.incomeSourceId ??
       data.defaultIncomeSourceId ??
@@ -160,8 +217,21 @@ export class TransactionDialogComponent {
       'inc-salary';
   }
 
+  onAmountTextChange(raw: string): void {
+    const parsed = parseThousandsId(raw, this.type === 'adjustment');
+    this.amount = parsed.value;
+    this.amountText = parsed.text;
+  }
+
   addPresetAmount(delta: number): void {
     this.amount = (Number(this.amount) || 0) + delta;
+    this.amountText = formatThousandsId(this.amount, this.type === 'adjustment');
+  }
+
+  get resolvedCycleLabel(): string {
+    const ms = this.dateValue ? this.dateValue.getTime() : Date.now();
+    const info = this.budgetService.resolveCycleForEpoch(ms);
+    return `${getMonthName(info.month)} ${info.year} (${info.rangeLabel})`;
   }
 
   get canSubmit(): boolean {
@@ -181,6 +251,15 @@ export class TransactionDialogComponent {
 
   async submit(): Promise<void> {
     if (!this.canSubmit || this.amount === null) return;
+
+    const targetCycle = this.budgetService.resolveCycleForEpoch(this.dateValue.getTime());
+    if (!this.isEdit && !this.budgetService.periodsById().has(targetCycle.id)) {
+      this.toast.error(
+        `Siklus ${getMonthName(targetCycle.month)} ${targetCycle.year} belum di-setup. Setup budget siklus tersebut terlebih dahulu.`
+      );
+      return;
+    }
+
     this.saving.set(true);
 
     try {
@@ -223,6 +302,12 @@ export class TransactionDialogComponent {
       if (this.type === 'transfer' && toWallet) {
         input.toWalletId = toWallet.id;
         input.toWalletName = toWallet.name;
+        const savOpt = this.savingsOptions.find((s) => s.id === this.transferBudgetItemId);
+        if (savOpt) {
+          input.budgetItemId = savOpt.id;
+          input.budgetItemName = savOpt.name;
+          input.budgetCategory = savOpt.category;
+        }
       }
 
       if (this.isEdit && this.data.transaction) {
@@ -247,8 +332,12 @@ export class TransactionDialogComponent {
         return this.incomeSourceId === 'custom'
           ? this.customIncomeName.trim()
           : this.data.period.incomes.find((i) => i.id === this.incomeSourceId)?.name ?? 'Pemasukan';
-      case 'transfer':
-        return 'Transfer antar dompet';
+      case 'transfer': {
+        const fromName = this.data.wallets.find((w) => w.id === this.walletId)?.name ?? 'Dompet';
+        const toName = this.data.wallets.find((w) => w.id === this.toWalletId)?.name ?? 'Dompet';
+        const savOpt = this.savingsOptions.find((s) => s.id === this.transferBudgetItemId);
+        return savOpt ? `${savOpt.name} (${fromName} → ${toName})` : `Transfer ${fromName} → ${toName}`;
+      }
       case 'adjustment':
         return 'Penyesuaian saldo';
       default:

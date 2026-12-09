@@ -4,6 +4,7 @@
     "indexes": "firestore.indexes.json"
   },
   "hosting": {
+    "site": "moma-ku",
     "public": "dist/moma/browser",
     "ignore": [
       "firebase.json",

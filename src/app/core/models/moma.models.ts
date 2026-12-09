@@ -30,6 +30,7 @@ export interface Workspace {
   memberIds: string[];
   members: Record<string, WorkspaceMember>;
   currency: 'IDR';
+  paydayTargetDay?: number; // default 28 (range 1..31)
   createdAt: number;
 }
 
@@ -86,6 +87,7 @@ export interface BudgetPeriod {
   id: string; // YYYY-MM
   year: number;
   month: number; // 1..12
+  cycleStartDate?: number; // epoch ms (00:00:00) mulai siklus aktual
   incomes: IncomeSourcePlan[];
   fixedItems: FixedBudgetItem[];
   variableItems: VariableBudgetItem[];

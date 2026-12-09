@@ -109,17 +109,28 @@ export class TransactionService {
     return deltas;
   }
 
-  private buildTransactionPayload(input: TransactionInput, id: string, createdBy: string, createdByName: string, createdAt: number): Transaction {
-    const d = new Date(input.date);
-    const year = d.getFullYear();
-    const month = d.getMonth() + 1;
+  private buildTransactionPayload(
+    input: TransactionInput,
+    id: string,
+    createdBy: string,
+    createdByName: string,
+    createdAt: number,
+    overrideCycle?: { year: number; month: number }
+  ): Transaction {
+    const resolved = overrideCycle
+      ? {
+          year: overrideCycle.year,
+          month: overrideCycle.month,
+          id: formatYearMonth(overrideCycle.year, overrideCycle.month),
+        }
+      : this.budget.resolveCycleForEpoch(input.date);
 
     const payload: Transaction = {
       ...input,
       id,
-      year,
-      month,
-      yearMonth: formatYearMonth(year, month),
+      year: resolved.year,
+      month: resolved.month,
+      yearMonth: resolved.id,
       createdBy,
       createdByName,
       createdAt,
@@ -136,7 +147,10 @@ export class TransactionService {
     return payload;
   }
 
-  async createTransaction(input: TransactionInput): Promise<void> {
+  async createTransaction(
+    input: TransactionInput,
+    overrideCycle?: { year: number; month: number }
+  ): Promise<void> {
     const wsId = this.ws.activeWorkspaceId();
     const user = this.auth.firebaseUser();
     const profile = this.auth.userProfile();
@@ -149,7 +163,8 @@ export class TransactionService {
       txRef.id,
       user.uid,
       profile?.displayName || user.displayName || user.email || 'Anggota',
-      now
+      now,
+      overrideCycle
     );
 
     const deltas = this.computeWalletDeltas(payload, 1);
@@ -231,5 +246,36 @@ export class TransactionService {
         fsTx.update(upd.ref, { currentBalance: upd.newBalance, updatedAt: now });
       }
     });
+  }
+
+  watchDateRange(
+    startMs: number,
+    endMs: number,
+    onData: (items: Transaction[]) => void,
+    onError?: (msg: string) => void
+  ): () => void {
+    const wsId = this.ws.activeWorkspaceId();
+    if (!wsId || !this.fb.isConfigured) {
+      onData([]);
+      return () => {};
+    }
+
+    const q = query(
+      collection(this.fb.db, `workspaces/${wsId}/transactions`),
+      where('date', '>=', startMs),
+      where('date', '<=', endMs),
+      orderBy('date', 'desc')
+    );
+
+    return onSnapshot(
+      q,
+      (snap) => {
+        onData(snap.docs.map((d) => ({ ...(d.data() as Transaction), id: d.id })));
+      },
+      (err) => {
+        console.error('Date range transactions snapshot error', err);
+        onError?.(err.message);
+      }
+    );
   }
 }

@@ -19,8 +19,15 @@ export class LoginComponent {
   email = '';
   password = '';
   displayName = '';
+  readonly mode = signal<'login' | 'register'>('login');
+  readonly hidePassword = signal(true);
   readonly loading = signal(false);
   readonly errorMessage = signal('');
+
+  switchMode(next: 'login' | 'register'): void {
+    this.mode.set(next);
+    this.errorMessage.set('');
+  }
 
   constructor() {
     effect(() => {

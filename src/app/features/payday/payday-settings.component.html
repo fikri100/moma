@@ -1,0 +1,67 @@
+<div class="page-container">
+  <mat-card class="section-card">
+    <h2>Aturan Tanggal Gajian</h2>
+    <p class="muted" style="margin-top: 4px">
+      Saat masuk tanggal gajian efektif, aplikasi mewajibkan setup budget untuk 1 bulan ke depan.
+    </p>
+
+    <div class="inline-form">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Tanggal Gajian</mat-label>
+        <input
+          matInput
+          type="number"
+          min="1"
+          max="31"
+          inputmode="numeric"
+          [ngModel]="paydayTargetDay()"
+          (ngModelChange)="paydayTargetDay.set(+$event)"
+          [disabled]="!ws.isOwner()"
+        />
+      </mat-form-field>
+
+      <button
+        mat-flat-button
+        color="primary"
+        *ngIf="ws.isOwner()"
+        [disabled]="savingPayday()"
+        (click)="savePaydaySettings()"
+      >
+        {{ savingPayday() ? 'Menyimpan...' : 'Simpan' }}
+      </button>
+
+      <div class="muted" *ngIf="!ws.isOwner()">
+        Hanya Owner workspace yang dapat mengubah aturan tanggal gajian.
+      </div>
+    </div>
+  </mat-card>
+
+  <mat-card class="section-card">
+    <h2>Siklus Budget</h2>
+    <div class="countdown-pill">
+      <mat-icon>schedule</mat-icon>
+      <span>{{ nextPaydayCountdown() }}</span>
+    </div>
+    <div class="cycle-info-list">
+      <div class="cycle-row">
+        <span class="muted">Siklus Aktif Saat Ini</span>
+        <strong>{{ activeCycleTitle() }}</strong>
+      </div>
+      <div class="cycle-row">
+        <span class="muted">Siklus Berikutnya</span>
+        <strong>{{ nextCycleTitle() }}</strong>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px" *ngIf="ws.canEdit()">
+      <button mat-stroked-button class="full-width-btn" (click)="openNextCycleSetup()">
+        <mat-icon>event_available</mat-icon>
+        {{
+          nextCycleConfigured()
+            ? 'Edit Budget Siklus Berikutnya'
+            : 'Setup Siklus Berikutnya Sekarang'
+        }}
+      </button>
+    </div>
+  </mat-card>
+</div>

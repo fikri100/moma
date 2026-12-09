@@ -42,6 +42,11 @@
   border: none;
   font-family: inherit;
   cursor: pointer;
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  line-height: 1.3;
+  padding: 5px 11px;
 }
 
 .hero-plan-hint {
@@ -232,6 +237,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
 
 .section-head {
@@ -249,12 +255,21 @@
 }
 
 .wallets-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
   gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .wallet-tile {
+  flex: 0 0 148px;
+  scroll-snap-align: start;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -263,6 +278,14 @@
   border-radius: 14px;
   background: #f8f6f2;
   border: 1px solid rgba(20, 20, 19, 0.06);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+
+  &:active {
+    transform: scale(0.98);
+  }
 
   .wallet-top {
     display: flex;
@@ -315,6 +338,10 @@
   gap: 12px;
   padding: 10px 0;
   border-bottom: 1px solid rgba(20, 20, 19, 0.06);
+
+  &.clickable {
+    cursor: pointer;
+  }
 
   &:last-child {
     border-bottom: none;
@@ -385,9 +412,10 @@
 
 .act-amount {
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   color: #141413;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .empty-state {
@@ -397,15 +425,19 @@
   font-size: 0.88rem;
 }
 
+@media (max-width: 420px) {
+  .hero-card {
+    padding: 16px !important;
+  }
+
+  .act-amount {
+    font-size: 0.82rem;
+  }
+}
+
 @media (max-width: 390px) {
   .donut-layout {
     grid-template-columns: 1fr;
     gap: 14px;
-  }
-}
-
-@media (max-width: 340px) {
-  .wallets-grid {
-    grid-template-columns: 1fr;
   }
 }

@@ -14,7 +14,7 @@
   <mat-card class="section-card">
     <div class="insight-head">
       <div>
-        <div class="kpi-label">REALISASI · {{ monthUpper() }} {{ budget.selectedYear() }}</div>
+        <div class="insight-range-label">{{ budget.selectedCycleInfo().rangeLabel }}</div>
         <div class="insight-total mono-num">{{ totalRealized() | rupiah }}</div>
       </div>
       <span
@@ -55,8 +55,47 @@
   <mat-card class="section-card">
     <h2 class="sub-heading">Progres per Pos Anggaran</h2>
 
-    <div class="movement-list">
-      <div class="movement-item" *ngFor="let r of rows()">
+    <div class="pill-chip-row" style="margin-bottom: 12px">
+      <button
+        type="button"
+        class="pill-chip"
+        [class.active]="statusFilter() === 'all'"
+        (click)="statusFilter.set('all')"
+      >
+        Semua ({{ rows().length }})
+      </button>
+      <button
+        type="button"
+        class="pill-chip"
+        [class.active]="statusFilter() === 'Overbudget'"
+        (click)="statusFilter.set('Overbudget')"
+      >
+        Overbudget ({{ overbudgetCount() }})
+      </button>
+      <button
+        type="button"
+        class="pill-chip"
+        [class.active]="statusFilter() === 'Aman'"
+        (click)="statusFilter.set('Aman')"
+      >
+        Aman ({{ amanCount() }})
+      </button>
+      <button
+        type="button"
+        class="pill-chip"
+        [class.active]="statusFilter() === 'Belum Terpakai'"
+        (click)="statusFilter.set('Belum Terpakai')"
+      >
+        Belum Terpakai ({{ belumCount() }})
+      </button>
+    </div>
+
+    <div class="empty-filter-msg" *ngIf="filteredRows().length === 0">
+      Tidak ada pos dengan status "{{ statusFilter() }}".
+    </div>
+
+    <div class="movement-list" *ngIf="filteredRows().length > 0">
+      <div class="movement-item" *ngFor="let r of filteredRows()">
         <div class="mov-top">
           <div class="mov-left">
             <div class="mov-name">{{ r.name }}</div>
@@ -93,12 +132,25 @@
   </mat-card>
 
   <mat-card class="section-card">
-    <h2 class="sub-heading">Budget vs Realisasi ({{ monthLabel() }})</h2>
-    <app-chart-canvas
-      type="bar"
-      [data]="chartData()"
-      [options]="chartOptions"
-      [height]="340"
-    ></app-chart-canvas>
+    <button
+      type="button"
+      class="chart-acc-head"
+      (click)="chartExpanded.set(!chartExpanded())"
+      [attr.aria-expanded]="chartExpanded()"
+    >
+      <div>
+        <h2 class="sub-heading" style="margin: 0">Grafik Budget vs Realisasi</h2>
+        <span class="chart-acc-sub">{{ monthLabel() }}</span>
+      </div>
+      <mat-icon class="chart-chevron">{{ chartExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+    </button>
+    <div *ngIf="chartExpanded()" style="margin-top: 14px">
+      <app-chart-canvas
+        type="bar"
+        [data]="chartData()"
+        [options]="chartOptions"
+        [height]="340"
+      ></app-chart-canvas>
+    </div>
   </mat-card>
 </div>

@@ -2,9 +2,11 @@
   <header class="top-toolbar">
     <div class="toolbar-inner">
       <div class="brand-cluster">
-        <a routerLink="/dashboard" class="brand-logo" aria-label="moma">m</a>
+        <a routerLink="/dashboard" class="brand-logo" aria-label="moma">
+          <img src="logo.png" alt="moma" />
+        </a>
         <div class="brand-meta">
-          <div class="brand-name">moma</div>
+          <div class="brand-name">MOMA</div>
           <button
             type="button"
             class="ws-switcher-btn"
@@ -15,21 +17,25 @@
             <span class="ws-name-text">{{ activeWs.name }}</span>
             <mat-icon>expand_more</mat-icon>
           </button>
-          <mat-menu #wsMenu="matMenu">
+          <mat-menu #wsMenu="matMenu" class="user-popover-menu">
             <button
               mat-menu-item
+              class="user-menu-btn"
               *ngFor="let item of ws.workspaces()"
               (click)="ws.switchWorkspace(item.id)"
             >
-              <mat-icon>
-                {{ item.id === ws.activeWorkspaceId() ? 'check_circle' : 'workspaces' }}
-              </mat-icon>
-              <span>{{ item.name }} ({{ item.type === 'shared' ? 'Keluarga' : 'Pribadi' }})</span>
-            </button>
-            <mat-divider></mat-divider>
-            <button mat-menu-item routerLink="/settings">
-              <mat-icon>add_circle_outline</mat-icon>
-              <span>Kelola / Buat Workspace</span>
+              <span class="user-menu-row">
+                <span class="user-menu-icon">
+                  <mat-icon
+                    [style.color]="item.id === ws.activeWorkspaceId() ? '#c28311' : null"
+                  >
+                    {{ item.id === ws.activeWorkspaceId() ? 'check_circle' : 'workspaces' }}
+                  </mat-icon>
+                </span>
+                <span class="user-menu-label">
+                  {{ item.name }} · {{ item.type === 'shared' ? 'Keluarga' : 'Pribadi' }}
+                </span>
+              </span>
             </button>
           </mat-menu>
         </div>
@@ -37,27 +43,99 @@
 
       <span class="spacer"></span>
 
-      <div class="period-controls">
-        <select
-          class="period-pill-select"
-          aria-label="Pilih Bulan"
-          [ngModel]="budget.selectedMonth()"
-          (ngModelChange)="onMonthChange(+$event)"
+      <div class="period-capsule">
+        <button
+          type="button"
+          class="period-step-btn"
+          (click)="stepPeriod(-1)"
+          aria-label="Siklus Sebelumnya"
+          matTooltip="Siklus sebelumnya"
         >
-          <option *ngFor="let m of months; let idx = index" [value]="idx + 1">
-            {{ m.slice(0, 3) }}
-          </option>
-        </select>
+          <mat-icon>chevron_left</mat-icon>
+        </button>
 
-        <select
-          class="period-pill-select"
-          aria-label="Pilih Tahun"
-          [ngModel]="budget.selectedYear()"
-          (ngModelChange)="onYearChange(+$event)"
+        <button
+          type="button"
+          class="period-center-btn"
+          #periodMenuTrigger="matMenuTrigger"
+          [matMenuTriggerFor]="periodMenu"
+          (menuOpened)="syncPickerYear()"
+          aria-label="Pilih Siklus Bulan dan Tahun"
         >
-          <option *ngFor="let y of years" [value]="y">{{ y }}</option>
-        </select>
+          <span class="period-live-dot" *ngIf="isViewingCurrentCycle()"></span>
+          <span>{{ selectedPeriodShortLabel() }}</span>
+          <mat-icon>expand_more</mat-icon>
+        </button>
+
+        <button
+          type="button"
+          class="period-step-btn"
+          (click)="stepPeriod(1)"
+          aria-label="Siklus Berikutnya"
+          matTooltip="Siklus berikutnya"
+        >
+          <mat-icon>chevron_right</mat-icon>
+        </button>
       </div>
+
+      <mat-menu #periodMenu="matMenu" class="period-popover-menu" xPosition="before">
+        <div class="period-popover" (click)="$event.stopPropagation()">
+          <div class="popover-year-bar">
+            <button
+              type="button"
+              class="pop-year-btn"
+              (click)="shiftPickerYear(-1)"
+              aria-label="Tahun Sebelumnya"
+            >
+              <mat-icon>chevron_left</mat-icon>
+            </button>
+            <div class="pop-year-center">
+              <strong>{{ pickerYear() }}</strong>
+              <span class="pop-range">{{ budget.selectedCycleInfo().rangeLabel }}</span>
+            </div>
+            <button
+              type="button"
+              class="pop-year-btn"
+              (click)="shiftPickerYear(1)"
+              aria-label="Tahun Berikutnya"
+            >
+              <mat-icon>chevron_right</mat-icon>
+            </button>
+          </div>
+
+          <div class="popover-month-grid">
+            <button
+              type="button"
+              class="pop-month-cell"
+              *ngFor="let m of months; let idx = index"
+              [class.selected]="isSelectedCycleCell(pickerYear(), idx + 1)"
+              [class.current-cycle]="isCurrentCycleCell(pickerYear(), idx + 1)"
+              (click)="selectCycleMonth(idx + 1); periodMenuTrigger.closeMenu()"
+            >
+              <span>{{ m.slice(0, 3) }}</span>
+              <span
+                class="cell-dot"
+                [class.live]="isCurrentCycleCell(pickerYear(), idx + 1)"
+                [class.saved]="isPeriodSaved(pickerYear(), idx + 1)"
+              ></span>
+            </button>
+          </div>
+
+          <div class="popover-footer">
+            <span class="pop-legend">
+              <i class="dot-sample live"></i> Aktif &nbsp;
+              <i class="dot-sample saved"></i> Tersimpan
+            </span>
+            <button
+              type="button"
+              class="pop-today-btn"
+              (click)="jumpToCurrentCycle(); periodMenuTrigger.closeMenu()"
+            >
+              Siklus Ini
+            </button>
+          </div>
+        </div>
+      </mat-menu>
 
       <button
         mat-icon-button
@@ -69,7 +147,7 @@
       >
         <mat-icon>notifications_none</mat-icon>
       </button>
-      <mat-menu #inviteMenu="matMenu">
+      <mat-menu #inviteMenu="matMenu" class="user-popover-menu" xPosition="before">
         <div
           class="invite-menu-item"
           *ngFor="let inv of ws.pendingInvites()"
@@ -86,25 +164,109 @@
       <button class="avatar-pill" [matMenuTriggerFor]="userMenu" aria-label="Menu Akun">
         <span class="avatar-circle">{{ userInitials }}</span>
       </button>
-      <mat-menu #userMenu="matMenu">
-        <div class="user-menu-header" disabled>
-          <div>{{ auth.userProfile()?.email }}</div>
-          <small>Role: {{ ws.currentUserRole() }}</small>
+      <mat-menu #userMenu="matMenu" class="user-popover-menu" xPosition="before">
+        <div class="user-menu-card" (click)="$event.stopPropagation()">
+          <span class="user-menu-avatar">{{ userInitials }}</span>
+          <div class="user-menu-info">
+            <div class="user-menu-email" [title]="auth.userProfile()?.email || ''">
+              {{ auth.userProfile()?.email }}
+            </div>
+            <span class="user-role-badge">{{ ws.currentUserRole() }}</span>
+          </div>
         </div>
-        <mat-divider></mat-divider>
-        <button mat-menu-item routerLink="/settings">
-          <mat-icon>group</mat-icon>
-          <span>Workspace &amp; Anggota</span>
+
+        <button mat-menu-item class="user-menu-btn" routerLink="/wallets">
+          <span class="user-menu-row">
+            <span class="user-menu-icon">
+              <mat-icon>account_balance_wallet</mat-icon>
+            </span>
+            <span class="user-menu-label">Dompet &amp; Rekening</span>
+          </span>
         </button>
-        <button mat-menu-item (click)="auth.logout()">
-          <mat-icon>logout</mat-icon>
-          <span>Keluar</span>
+
+        <button mat-menu-item class="user-menu-btn" routerLink="/payday">
+          <span class="user-menu-row">
+            <span class="user-menu-icon">
+              <mat-icon>event_repeat</mat-icon>
+            </span>
+            <span class="user-menu-label">Siklus Gajian</span>
+          </span>
+        </button>
+
+        <button mat-menu-item class="user-menu-btn" routerLink="/settings">
+          <span class="user-menu-row">
+            <span class="user-menu-icon">
+              <mat-icon>group</mat-icon>
+            </span>
+            <span class="user-menu-label">Workspace &amp; Anggota</span>
+          </span>
+        </button>
+
+        <mat-divider class="user-menu-divider"></mat-divider>
+
+        <button mat-menu-item class="user-menu-btn danger" (click)="auth.logout()">
+          <span class="user-menu-row">
+            <span class="user-menu-icon danger">
+              <mat-icon>logout</mat-icon>
+            </span>
+            <span class="user-menu-label">Keluar</span>
+          </span>
         </button>
       </mat-menu>
     </div>
   </header>
 
   <main class="content-area">
+    <!-- Hard Gate Banner ketika masuk siklus gajian baru & belum setup budget -->
+    <div class="gate-banner-wrap" *ngIf="budget.needsCurrentCycleSetup()">
+      <div class="gate-banner">
+        <div class="gate-icon squircle">
+          <mat-icon>lock</mat-icon>
+        </div>
+        <div class="gate-text">
+          <div class="gate-title">Wajib Setup Budget · {{ activeCycleMonthLabel() }}</div>
+          <div class="gate-sub">
+            Siklus {{ budget.currentActiveCycle().rangeLabel }}.
+            {{
+              ws.canEdit()
+                ? 'Input transaksi terkunci sampai budget disimpan.'
+                : 'Menunggu Owner/Editor setup budget.'
+            }}
+          </div>
+        </div>
+        <button
+          mat-flat-button
+          color="primary"
+          class="gate-btn"
+          *ngIf="ws.canEdit()"
+          (click)="openCurrentCycleSetup()"
+        >
+          Setup
+        </button>
+      </div>
+    </div>
+
+    <!-- Early Payday Prompt (tgl 25-28 sebelum tanggal jatuh tempo) -->
+    <div
+      class="gate-banner-wrap"
+      *ngIf="!budget.needsCurrentCycleSetup() && budget.isInEarlyPaydayWindow() && ws.canEdit()"
+    >
+      <div class="gate-banner early">
+        <div class="gate-icon squircle">
+          <mat-icon>event_available</mat-icon>
+        </div>
+        <div class="gate-text">
+          <div class="gate-title">Gajian Lebih Awal (25–28)?</div>
+          <div class="gate-sub">
+            Mulai siklus {{ nextCycleMonthLabel() }} ({{ budget.nextCycleInfo().rangeLabel }}).
+          </div>
+        </div>
+        <button mat-stroked-button class="gate-btn" (click)="openEarlyPaydaySetup()">
+          Mulai
+        </button>
+      </div>
+    </div>
+
     <router-outlet></router-outlet>
   </main>
 
@@ -126,11 +288,20 @@
       <button
         type="button"
         class="center-gold-fab"
+        [class.locked-fab]="budget.needsCurrentCycleSetup()"
         (click)="openQuickTransaction()"
-        aria-label="Catat Transaksi Harian"
-        matTooltip="Catat Transaksi Harian"
+        [attr.aria-label]="
+          budget.needsCurrentCycleSetup()
+            ? 'Setup Budget Siklus Baru Dulu'
+            : 'Catat Transaksi Harian'
+        "
+        [matTooltip]="
+          budget.needsCurrentCycleSetup()
+            ? 'Wajib setup budget siklus baru dulu'
+            : 'Catat Transaksi Harian'
+        "
       >
-        <mat-icon>add</mat-icon>
+        <mat-icon>{{ budget.needsCurrentCycleSetup() ? 'lock' : 'add' }}</mat-icon>
       </button>
     </div>
 

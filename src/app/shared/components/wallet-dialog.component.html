@@ -1,0 +1,96 @@
+<div class="dialog-title-bar" mat-dialog-title>
+  <span class="dialog-title-text">
+    {{ isEdit ? 'Edit Dompet / Rekening' : 'Tambah Dompet / Rekening' }}
+  </span>
+  <button
+    type="button"
+    mat-icon-button
+    mat-dialog-close
+    class="dialog-close-btn"
+    [disabled]="saving()"
+    aria-label="Tutup popup"
+  >
+    <mat-icon>close</mat-icon>
+  </button>
+</div>
+
+<mat-dialog-content>
+  <div class="wallet-dialog-form">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Nama Dompet *</mat-label>
+      <input
+        matInput
+        [(ngModel)]="name"
+        (ngModelChange)="onMetaChange()"
+        placeholder="Mis. BNI (Gaji) / GoPay / OVO"
+        autofocus
+      />
+      <button
+        type="button"
+        matIconSuffix
+        class="wallet-color-trigger"
+        [style.background]="color + '1a'"
+        [style.color]="color"
+        [matMenuTriggerFor]="colorMenu"
+        matTooltip="Pilih warna ikon"
+        aria-label="Pilih warna ikon dompet"
+      >
+        <mat-icon>{{ currentIcon }}</mat-icon>
+      </button>
+    </mat-form-field>
+
+    <mat-menu #colorMenu="matMenu" class="color-popover-menu" xPosition="before">
+      <div class="color-popover-grid">
+        <button
+          type="button"
+          class="color-pop-dot"
+          *ngFor="let col of walletColors"
+          [style.background]="col"
+          [class.selected]="color === col"
+          (click)="pickColor(col)"
+          [attr.aria-label]="'Pilih warna ' + col"
+        ></button>
+      </div>
+    </mat-menu>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Kategori</mat-label>
+      <mat-select [(ngModel)]="category" (ngModelChange)="onMetaChange()">
+        <mat-option *ngFor="let c of walletCategories" [value]="c.key">{{ c.label }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" *ngIf="!isEdit">
+      <mat-label>Saldo Awal (Rp)</mat-label>
+      <input
+        matInput
+        type="text"
+        inputmode="numeric"
+        class="text-right mono-num"
+        placeholder="0"
+        [ngModel]="initialBalanceText"
+        (ngModelChange)="onBalanceTextChange($event)"
+      />
+    </mat-form-field>
+  </div>
+</mat-dialog-content>
+
+<div class="moma-dialog-actions-pair" mat-dialog-actions>
+  <button
+    mat-stroked-button
+    class="moma-dialog-pill-btn"
+    mat-dialog-close
+    [disabled]="saving()"
+  >
+    Batal
+  </button>
+  <button
+    mat-flat-button
+    color="primary"
+    class="moma-dialog-pill-btn"
+    (click)="save()"
+    [disabled]="saving() || !name.trim()"
+  >
+    {{ saving() ? 'Menyimpan...' : isEdit ? 'Simpan' : 'Tambah Dompet' }}
+  </button>
+</div>

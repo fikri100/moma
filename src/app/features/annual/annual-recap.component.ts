@@ -18,6 +18,7 @@ export class AnnualRecapComponent {
   readonly txService = inject(TransactionService);
 
   readonly viewMode = signal<'summary' | 'matrix'>('summary');
+  readonly selectedYear = signal<number>(this.budget.selectedYear());
   readonly monthsShort = INDONESIAN_MONTHS.map((m) => m.slice(0, 3));
 
   readonly recap = computed(() =>
@@ -51,8 +52,15 @@ export class AnnualRecapComponent {
 
   constructor() {
     effect(() => {
-      this.txService.annualYear.set(this.budget.selectedYear());
+      this.selectedYear.set(this.budget.selectedYear());
     });
+    effect(() => {
+      this.txService.annualYear.set(this.selectedYear());
+    });
+  }
+
+  stepYear(delta: number): void {
+    this.selectedYear.update((y) => y + delta);
   }
 
   exportCsv(): void {

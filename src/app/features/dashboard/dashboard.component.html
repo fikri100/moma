@@ -139,10 +139,15 @@
       <mat-card class="section-card">
         <div class="section-head">
           <h2>Saldo Dompet</h2>
-          <a mat-button routerLink="/transactions">Semua</a>
+          <a mat-button routerLink="/wallets">Kelola</a>
         </div>
         <div class="wallets-grid">
-          <div class="wallet-tile" *ngFor="let w of walletService.activeWallets()">
+          <button
+            type="button"
+            class="wallet-tile"
+            *ngFor="let w of walletService.activeWallets()"
+            (click)="openWalletTransactions(w.id)"
+          >
             <div class="wallet-top">
               <div class="wallet-icon" [style.background]="w.color + '1a'" [style.color]="w.color">
                 <mat-icon>{{ w.icon }}</mat-icon>
@@ -150,7 +155,7 @@
               <div class="wallet-name">{{ w.name }}</div>
             </div>
             <div class="wallet-balance mono-num">{{ w.currentBalance | rupiah }}</div>
-          </div>
+          </button>
         </div>
       </mat-card>
 
@@ -165,7 +170,12 @@
         </div>
 
         <div class="activity-group" *ngIf="recentTransactions().length > 0">
-          <div class="activity-row" *ngFor="let t of recentTransactions()">
+          <div
+            class="activity-row"
+            [class.clickable]="ws.canEdit()"
+            *ngFor="let t of recentTransactions()"
+            (click)="openRecentTransaction(t)"
+          >
             <div
               class="act-icon"
               [class.inc]="t.type === 'income'"
@@ -173,7 +183,7 @@
               [class.trf]="t.type === 'transfer' || t.type === 'adjustment'"
             >
               <mat-icon>
-                {{ t.type === 'income' ? 'south_west' : t.type === 'transfer' ? 'swap_horiz' : 'shopping_bag' }}
+                {{ t.type === 'income' ? 'south_west' : t.type === 'transfer' ? 'swap_horiz' : t.type === 'adjustment' ? 'tune' : 'shopping_bag' }}
               </mat-icon>
             </div>
 
@@ -183,8 +193,14 @@
                 <span class="mini-tag" *ngIf="t.isSalaryIncome">GAJI</span>
               </div>
               <div class="act-sub">
-                {{ t.type === 'expense' ? t.budgetItemName : t.type === 'income' ? t.incomeSourceName : 'Transfer' }}
-                · {{ t.walletName }}
+                {{
+                  t.type === 'expense'
+                    ? t.budgetItemName
+                    : t.type === 'income'
+                      ? t.incomeSourceName
+                      : (t.budgetItemName || 'Transfer')
+                }}
+                · {{ t.walletName }}<ng-container *ngIf="t.toWalletName"> → {{ t.toWalletName }}</ng-container>
               </div>
             </div>
 

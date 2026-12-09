@@ -30,21 +30,53 @@
     </div>
   </div>
 
-  <!-- Search + Pill Filter Bar (Sikka Activity style) -->
-  <div class="search-box">
-    <mat-icon>search</mat-icon>
-    <input
-      type="text"
-      [ngModel]="searchText()"
-      (ngModelChange)="searchText.set($event)"
-      placeholder="Cari keterangan, pos, atau dompet..."
-    />
-    <button mat-icon-button *ngIf="searchText()" (click)="searchText.set('')" aria-label="Hapus pencarian">
-      <mat-icon>close</mat-icon>
+  <!-- Search + Date Range Filter Button -->
+  <div class="search-filter-row">
+    <div class="search-box">
+      <mat-icon>search</mat-icon>
+      <input
+        type="text"
+        [ngModel]="searchText()"
+        (ngModelChange)="searchText.set($event)"
+        placeholder="Cari keterangan, pos, atau dompet..."
+      />
+      <button
+        mat-icon-button
+        class="search-clear-btn"
+        *ngIf="searchText()"
+        (click)="searchText.set('')"
+        aria-label="Hapus pencarian"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+
+    <button
+      type="button"
+      class="date-filter-btn"
+      [class.active]="hasDateFilter()"
+      (click)="openDateRangeFilter()"
+      matTooltip="Filter Rentang Tanggal"
+      aria-label="Filter Rentang Tanggal"
+    >
+      <mat-icon>date_range</mat-icon>
     </button>
   </div>
 
-  <div class="pill-chip-row" style="margin-bottom: 14px">
+  <!-- Active Custom Date Range Pill -->
+  <div class="active-range-bar" *ngIf="hasDateFilter()">
+    <button type="button" class="active-range-chip" (click)="openDateRangeFilter()">
+      <mat-icon>event</mat-icon>
+      <span>{{ dateRangeLabel() }}</span>
+    </button>
+    <button type="button" class="range-reset-btn" (click)="clearDateRange()" aria-label="Reset filter tanggal">
+      <mat-icon>close</mat-icon>
+      <span>Reset</span>
+    </button>
+  </div>
+
+  <!-- Type Filter Pills -->
+  <div class="pill-chip-row" style="margin-bottom: 12px">
     <button
       type="button"
       class="pill-chip"
@@ -87,11 +119,38 @@
     </button>
   </div>
 
-  <div *ngIf="groupedByDate().length === 0" class="section-card empty-state">
-    Belum ada transaksi pada {{ monthLabel() }}.
+  <!-- Filtered Summary Strip -->
+  <div class="tx-summary-strip" *ngIf="filteredTransactions().length > 0">
+    <div class="tx-sum-item">
+      <span class="sum-dot inc"></span>
+      <span class="sum-lbl">Masuk</span>
+      <strong class="mono-num text-positive">+{{ totalFilteredIncome() | rupiah }}</strong>
+    </div>
+    <span class="sum-sep"></span>
+    <div class="tx-sum-item">
+      <span class="sum-dot exp"></span>
+      <span class="sum-lbl">Keluar</span>
+      <strong class="mono-num">-{{ totalFilteredExpense() | rupiah }}</strong>
+    </div>
+    <span class="sum-count mono-num">{{ filteredTransactions().length }} data</span>
   </div>
 
-  <!-- Grouped by Date (Sikka Activity Groups) -->
+  <div *ngIf="groupedByDate().length === 0" class="section-card empty-state">
+    <div class="empty-icon-squircle">
+      <mat-icon>receipt_long</mat-icon>
+    </div>
+    <div class="empty-title">Belum Ada Transaksi</div>
+    <div class="empty-sub">
+      <ng-container *ngIf="hasDateFilter(); else cycleEmpty">
+        Tidak ada transaksi pada rentang {{ dateRangeLabel() }}.
+      </ng-container>
+      <ng-template #cycleEmpty>
+        Belum ada catatan pada {{ monthLabel() }} ({{ budget.selectedCycleInfo().rangeLabel }}).
+      </ng-template>
+    </div>
+  </div>
+
+  <!-- Grouped by Date -->
   <div class="date-group" *ngFor="let group of groupedByDate()">
     <div class="date-group-header">
       <span>{{ group.label }}</span>
@@ -108,21 +167,21 @@
           [class.exp]="tx.type === 'expense'"
           [class.trf]="tx.type === 'transfer' || tx.type === 'adjustment'"
         >
-          <mat-icon>
-            {{ tx.type === 'income' ? 'south_west' : tx.type === 'transfer' ? 'swap_horiz' : 'shopping_bag' }}
-          </mat-icon>
+          <mat-icon>{{ typeIcon(tx.type) }}</mat-icon>
         </div>
 
         <div class="tx-mid">
           <div class="tx-title">
-            {{ tx.description }}
+            <span class="tx-title-text">{{ tx.description || typeLabel(tx.type) }}</span>
             <span class="mini-tag" *ngIf="tx.isSalaryIncome">GAJI</span>
           </div>
           <div class="tx-sub">
             <span *ngIf="tx.type === 'expense'">{{ tx.budgetItemName }} · </span>
+            <span *ngIf="tx.type === 'transfer' && tx.budgetItemName">{{ tx.budgetItemName }} · </span>
             <span *ngIf="tx.type === 'income'">{{ tx.incomeSourceName }} · </span>
-            <span>{{ tx.walletName }}<ng-container *ngIf="tx.toWalletName"> → {{ tx.toWalletName }}</ng-container></span>
-            <span class="desktop-only-inline"> · {{ tx.createdByName }}</span>
+            <span>
+              {{ tx.walletName }}<ng-container *ngIf="tx.toWalletName"> → {{ tx.toWalletName }}</ng-container>
+            </span>
           </div>
         </div>
 
@@ -142,14 +201,19 @@
           >
             <mat-icon>more_vert</mat-icon>
           </button>
-          <mat-menu #txMenu="matMenu">
-            <button mat-menu-item (click)="openEdit(tx)">
-              <mat-icon>edit</mat-icon>
-              <span>Edit</span>
+          <mat-menu #txMenu="matMenu" class="user-popover-menu" xPosition="before">
+            <button mat-menu-item class="user-menu-btn" (click)="openEdit(tx)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon"><mat-icon>edit</mat-icon></span>
+                <span class="user-menu-label">Edit</span>
+              </span>
             </button>
-            <button mat-menu-item (click)="deleteTx(tx)">
-              <mat-icon color="warn">delete</mat-icon>
-              <span>Hapus</span>
+            <mat-divider class="user-menu-divider"></mat-divider>
+            <button mat-menu-item class="user-menu-btn danger" (click)="deleteTx(tx)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon danger"><mat-icon>delete_outline</mat-icon></span>
+                <span class="user-menu-label">Hapus</span>
+              </span>
             </button>
           </mat-menu>
         </div>

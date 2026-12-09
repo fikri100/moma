@@ -1,8 +1,10 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import {
+  arrayRemove,
   collection,
   collectionGroup,
   doc,
+  getDocs,
   onSnapshot,
   query,
   runTransaction,
@@ -17,6 +19,10 @@ import {
   createDefaultWallets,
 } from '../data/default-seed';
 import { Workspace, WorkspaceInvite, WorkspaceRole } from '../models/moma.models';
+import {
+  DEFAULT_PAYDAY_TARGET_DAY,
+  resolveCycleForDate,
+} from '../utils/budget-calculator';
 import { AuthService } from './auth.service';
 import { FirebaseService } from './firebase.service';
 
@@ -56,6 +62,10 @@ export class WorkspaceService {
   });
 
   readonly isOwner = computed(() => this.currentUserRole() === 'owner');
+
+  readonly paydayTargetDay = computed(
+    () => this.activeWorkspace()?.paydayTargetDay ?? DEFAULT_PAYDAY_TARGET_DAY
+  );
 
   private wsUnsub: (() => void) | null = null;
   private incomingInvitesUnsub: (() => void) | null = null;
@@ -153,6 +163,7 @@ export class WorkspaceService {
         },
       },
       currency: 'IDR',
+      paydayTargetDay: DEFAULT_PAYDAY_TARGET_DAY,
       createdAt: now,
     };
 
@@ -169,12 +180,16 @@ export class WorkspaceService {
     const template = createDefaultBudgetTemplate();
     batch2.set(doc(this.fb.db, `workspaces/${wsId}/budgetTemplates`, 'default'), template);
 
-    const today = new Date();
+    const cycle = resolveCycleForDate(
+      new Date(),
+      DEFAULT_PAYDAY_TARGET_DAY
+    );
     const period = createBudgetPeriodFromTemplate(
-      today.getFullYear(),
-      today.getMonth() + 1,
+      cycle.year,
+      cycle.month,
       template,
-      user.uid
+      user.uid,
+      cycle.start.getTime()
     );
     batch2.set(doc(this.fb.db, `workspaces/${wsId}/budgetPeriods`, period.id), period);
 
@@ -219,9 +234,12 @@ export class WorkspaceService {
     const userRef = doc(this.fb.db, 'users', user.uid);
 
     await runTransaction(this.fb.db, async (tx) => {
-      const wsSnap = await tx.get(wsRef);
+      const [wsSnap, userSnap] = await Promise.all([tx.get(wsRef), tx.get(userRef)]);
       if (!wsSnap.exists()) throw new Error('Workspace tidak ditemukan.');
       const wsData = wsSnap.data() as Workspace;
+      const existingWsIds = userSnap.exists()
+        ? ((userSnap.data() as { workspaceIds?: string[] }).workspaceIds ?? [])
+        : (profile?.workspaceIds ?? []);
 
       const updatedMemberIds = wsData.memberIds.includes(user.uid)
         ? wsData.memberIds
@@ -242,10 +260,14 @@ export class WorkspaceService {
         members: updatedMembers,
       });
       tx.update(invRef, { status: 'accepted' });
-      tx.update(userRef, {
-        activeWorkspaceId: invite.workspaceId,
-        workspaceIds: Array.from(new Set([...(profile?.workspaceIds ?? []), invite.workspaceId])),
-      });
+      tx.set(
+        userRef,
+        {
+          activeWorkspaceId: invite.workspaceId,
+          workspaceIds: Array.from(new Set([...existingWsIds, invite.workspaceId])),
+        },
+        { merge: true }
+      );
     });
   }
 
@@ -270,6 +292,15 @@ export class WorkspaceService {
     await updateDoc(doc(this.fb.db, 'workspaces', ws.id), { members: updatedMembers });
   }
 
+  async updatePaydaySettings(targetDay: number): Promise<void> {
+    const ws = this.activeWorkspace();
+    if (!ws) throw new Error('Workspace belum aktif.');
+    const clamped = Math.min(31, Math.max(1, Math.round(Number(targetDay) || DEFAULT_PAYDAY_TARGET_DAY)));
+    await updateDoc(doc(this.fb.db, 'workspaces', ws.id), {
+      paydayTargetDay: clamped,
+    });
+  }
+
   async removeMember(memberUid: string): Promise<void> {
     const ws = this.activeWorkspace();
     if (!ws || memberUid === ws.ownerId) return;
@@ -278,5 +309,57 @@ export class WorkspaceService {
       memberIds: ws.memberIds.filter((id) => id !== memberUid),
       members: rest,
     });
+  }
+
+  private async deleteCollectionDocs(path: string): Promise<void> {
+    const snap = await getDocs(collection(this.fb.db, path));
+    if (snap.empty) return;
+
+    const docs = snap.docs;
+    for (let i = 0; i < docs.length; i += 450) {
+      const batch = writeBatch(this.fb.db);
+      for (const d of docs.slice(i, i + 450)) {
+        batch.delete(d.ref);
+      }
+      await batch.commit();
+    }
+  }
+
+  async deleteWorkspace(wsId: string): Promise<void> {
+    const user = this.auth.firebaseUser();
+    if (!user) throw new Error('Pengguna belum login.');
+
+    const target = this.workspaces().find((w) => w.id === wsId);
+    if (!target) throw new Error('Workspace tidak ditemukan.');
+    if (target.ownerId !== user.uid) {
+      throw new Error('Hanya Owner yang dapat menghapus workspace ini.');
+    }
+
+    const remaining = this.workspaces().filter((w) => w.id !== wsId);
+    if (remaining.length === 0) {
+      throw new Error('Minimal harus memiliki 1 workspace aktif.');
+    }
+
+    if (this.activeWorkspaceId() === wsId) {
+      await this.switchWorkspace(remaining[0].id);
+    }
+
+    const subcollections = [
+      'transactions',
+      'budgetPeriods',
+      'budgetTemplates',
+      'wallets',
+      'invites',
+    ];
+    for (const sub of subcollections) {
+      await this.deleteCollectionDocs(`workspaces/${wsId}/${sub}`);
+    }
+
+    const batch = writeBatch(this.fb.db);
+    batch.delete(doc(this.fb.db, 'workspaces', wsId));
+    batch.update(doc(this.fb.db, 'users', user.uid), {
+      workspaceIds: arrayRemove(wsId),
+    });
+    await batch.commit();
   }
 }

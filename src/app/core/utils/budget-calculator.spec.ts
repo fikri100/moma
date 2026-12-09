@@ -9,6 +9,8 @@ import {
   calculateBudgetSummary,
   calculateMonthlyTracking,
   ensureMandatorySalary,
+  getEffectivePaydayDate,
+  resolveCycleForDate,
 } from './budget-calculator';
 
 describe('budget-calculator', () => {
@@ -127,5 +129,99 @@ describe('budget-calculator', () => {
     const annualKontrakan = annual.rows.find((r) => r.itemId === 'fix-kontrakan');
     expect(annualKontrakan?.annualTotal).toBe(2700000);
     expect(annualKontrakan?.activeMonthAverage).toBe(1350000); // average over 2 active months
+  });
+
+  it('computes exact payday date without shifting weekend days', () => {
+    // 2026-11-28 is Saturday -> stays 2026-11-28 for cycle 2026-12
+    const decPayday = getEffectivePaydayDate(2026, 12, 28);
+    expect(decPayday.getFullYear()).toBe(2026);
+    expect(decPayday.getMonth()).toBe(10); // November (0-based)
+    expect(decPayday.getDate()).toBe(28);
+
+    // 2026-12-28 is Monday -> stays 2026-12-28 for cycle 2027-01
+    const janPayday = getEffectivePaydayDate(2027, 1, 28);
+    expect(janPayday.getFullYear()).toBe(2026);
+    expect(janPayday.getMonth()).toBe(11); // December
+    expect(janPayday.getDate()).toBe(28);
+  });
+
+  it('resolves dates into payday cycles and honors custom early cycleStartDate', () => {
+    // Without early custom cycle: Nov 27 (before Nov 28 payday) belongs to 2026-11
+    const beforePayday = resolveCycleForDate(new Date(2026, 10, 27, 14, 0), 28);
+    expect(beforePayday.id).toBe('2026-11');
+
+    // Nov 28 (payday) and Dec 9 both belong to 2026-12
+    expect(resolveCycleForDate(new Date(2026, 10, 28, 9, 0), 28).id).toBe('2026-12');
+    expect(resolveCycleForDate(new Date(2026, 11, 9, 9, 0), 28).id).toBe('2026-12');
+
+    // With custom early cycleStartDate = Nov 26: Nov 26 resolves to 2026-12
+    const template = createDefaultBudgetTemplate();
+    const earlyDec = createBudgetPeriodFromTemplate(
+      2026,
+      12,
+      template,
+      'uid-1',
+      new Date(2026, 10, 26).getTime()
+    );
+    const periodsMap = new Map([[earlyDec.id, earlyDec]]);
+    const withEarly = resolveCycleForDate(new Date(2026, 10, 26, 14, 0), 28, periodsMap);
+    expect(withEarly.id).toBe('2026-12');
+  });
+
+  it('counts savings-linked transfers in tracking and annual recap while ignoring regular top-ups', () => {
+    const template = createDefaultBudgetTemplate();
+    const period = createBudgetPeriodFromTemplate(2026, 12, template, 'uid-1');
+
+    const txs: Transaction[] = [
+      {
+        id: 'trf-savings',
+        type: 'transfer',
+        date: new Date(2026, 11, 2).getTime(),
+        year: 2026,
+        month: 12,
+        yearMonth: '2026-12',
+        amount: 2000000,
+        description: 'Dana Darurat Keluarga (BNI → BCA)',
+        budgetItemId: 'var-dana-darurat',
+        budgetItemName: 'Dana Darurat Keluarga',
+        budgetCategory: 'Tabungan & Investasi',
+        walletId: 'w-bni',
+        walletName: 'BNI (Gaji)',
+        toWalletId: 'w-bca',
+        toWalletName: 'BCA (Tabungan)',
+        createdBy: 'uid-1',
+        createdByName: 'User',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      {
+        id: 'trf-topup',
+        type: 'transfer',
+        date: new Date(2026, 11, 3).getTime(),
+        year: 2026,
+        month: 12,
+        yearMonth: '2026-12',
+        amount: 500000,
+        description: 'Transfer BNI → GoPay',
+        walletId: 'w-bni',
+        walletName: 'BNI (Gaji)',
+        toWalletId: 'w-gopay',
+        toWalletName: 'GoPay',
+        createdBy: 'uid-1',
+        createdByName: 'User',
+        createdAt: 2,
+        updatedAt: 2,
+      },
+    ];
+
+    const tracking = calculateMonthlyTracking(period, txs);
+    const danaDarurat = tracking.find((r) => r.itemId === 'var-dana-darurat');
+    expect(danaDarurat?.realizedAmount).toBe(2000000);
+    expect(danaDarurat?.status).toBe('Aman');
+
+    const annual = calculateAnnualRecap(period, txs);
+    const annualSavings = annual.groupRows.find((g) => g.key === 'savings_investment');
+    expect(annualSavings?.annualTotal).toBe(2000000);
+    expect(annual.annualGrandTotal).toBe(2000000);
   });
 });

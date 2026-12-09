@@ -22,9 +22,21 @@ Chart.register(...registerables);
   `,
   styles: [
     `
+      :host {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+      }
       .chart-box {
         position: relative;
         width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+      }
+      canvas {
+        max-width: 100% !important;
       }
     `,
   ],
@@ -51,7 +63,11 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     if (this.chart && (changes['data'] || changes['options'])) {
       this.chart.data = this.data;
       if (this.options) {
-        this.chart.options = this.options;
+        this.chart.options = {
+          responsive: true,
+          maintainAspectRatio: false,
+          ...this.options,
+        };
       }
       this.chart.update();
     } else if (!this.chart) {

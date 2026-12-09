@@ -1,11 +1,13 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { ChartConfiguration } from 'chart.js';
+import { firstValueFrom } from 'rxjs';
 import {
   BudgetPeriod,
   FixedBudgetItem,
+  IdealTargets,
   IncomeSourcePlan,
   VariableBudgetItem,
-  VariableGroupKey,
 } from '../../core/models/moma.models';
 import { BudgetService } from '../../core/services/budget.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
@@ -14,15 +16,20 @@ import {
   ensureMandatorySalary,
   getMonthName,
 } from '../../core/utils/budget-calculator';
+import {
+  BudgetDialogData,
+  BudgetItemDialogComponent,
+} from '../../shared/components/budget-item-dialog.component';
+import { ConfirmService } from '../../shared/services/confirm.service';
 import { ToastService } from '../../shared/services/toast.service';
 
 export type BudgetSectionKey =
   | 'incomes'
   | 'fixed'
   | 'variable'
-  | 'savings'
-  | 'proportion'
-  | 'chart';
+  | 'savings';
+
+export type BudgetViewTab = 'items' | 'analysis';
 
 @Component({
   selector: 'app-budget-simulation',
@@ -33,42 +40,28 @@ export type BudgetSectionKey =
 export class BudgetSimulationComponent {
   readonly budgetService = inject(BudgetService);
   readonly ws = inject(WorkspaceService);
+  private readonly dialog = inject(MatDialog);
+  private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
 
   readonly draft = signal<BudgetPeriod>(
     structuredClone(this.budgetService.activeBudgetOrTemplate())
   );
   readonly saving = signal(false);
-  readonly dirty = signal(false);
+  readonly activeTab = signal<BudgetViewTab>('items');
 
   readonly sectionOpen = signal<Record<BudgetSectionKey, boolean>>({
     incomes: false,
     fixed: false,
     variable: false,
     savings: false,
-    proportion: false,
-    chart: false,
   });
-
-  readonly expandedItemIds = signal<Set<string>>(new Set());
-  readonly editingTargets = signal<boolean>(false);
-  readonly validationTried = signal<boolean>(false);
 
   readonly monthLabel = computed(
     () => `${getMonthName(this.budgetService.selectedMonth())} ${this.budgetService.selectedYear()}`
   );
 
   readonly liveSummary = computed(() => calculateBudgetSummary(this.draft()));
-
-  readonly expenseGroupOptions: Array<{ key: VariableGroupKey; label: string }> = [
-    { key: 'household_transport', label: 'Rumah Tangga & Transport' },
-    { key: 'lifestyle_social', label: 'Gaya Hidup & Sosial' },
-  ];
-
-  readonly allGroupOptions: Array<{ key: VariableGroupKey; label: string }> = [
-    ...this.expenseGroupOptions,
-    { key: 'savings_investment', label: 'Tabungan & Investasi' },
-  ];
 
   readonly expenseVariableItems = computed(() =>
     this.draft().variableItems.filter((v) => v.group !== 'savings_investment')
@@ -133,8 +126,6 @@ export class BudgetSimulationComponent {
     effect(() => {
       const source = this.budgetService.activeBudgetOrTemplate();
       this.draft.set(structuredClone(source));
-      this.dirty.set(false);
-      this.validationTried.set(false);
     });
   }
 
@@ -142,78 +133,20 @@ export class BudgetSimulationComponent {
     this.sectionOpen.update((state) => ({ ...state, [key]: !state[key] }));
   }
 
-  isItemExpanded(id: string): boolean {
-    return this.expandedItemIds().has(id);
+  private openSection(key: BudgetSectionKey): void {
+    this.sectionOpen.update((state) => ({ ...state, [key]: true }));
   }
 
-  toggleItem(id: string): void {
-    this.expandedItemIds.update((set) => {
-      const next = new Set(set);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  getIncomeSharePercent(inc: IncomeSourcePlan): number {
+    const total = this.liveSummary().totalPlannedIncome;
+    if (total <= 0) return 0;
+    return Math.min(100, Math.max(0, (inc.plannedAmount / total) * 100));
   }
 
-  private openSectionAndItem(section: BudgetSectionKey, itemId: string): void {
-    this.sectionOpen.update((s) => ({ ...s, [section]: true }));
-    this.expandedItemIds.update((set) => {
-      const next = new Set(set);
-      next.add(itemId);
-      return next;
-    });
-  }
-
-  markDirty(): void {
-    this.draft.update((d) => ensureMandatorySalary({ ...d }));
-    this.dirty.set(true);
-  }
-
-  addExtraIncome(event?: Event): void {
-    event?.stopPropagation();
-    const item: IncomeSourcePlan = {
-      id: `inc-${Date.now()}`,
-      name: '',
-      isMandatorySalary: false,
-      plannedAmount: 0,
-    };
-    this.draft.update((d) => ({ ...d, incomes: [...d.incomes, item] }));
-    this.openSectionAndItem('incomes', item.id);
-    this.dirty.set(true);
-  }
-
-  removeIncome(index: number): void {
-    const target = this.draft().incomes[index];
-    if (!target || target.isMandatorySalary) return;
-    this.draft.update((d) => ({
-      ...d,
-      incomes: d.incomes.filter((_, i) => i !== index),
-    }));
-    this.dirty.set(true);
-  }
-
-  addFixedItem(event?: Event): void {
-    event?.stopPropagation();
-    const nextOrder = this.draft().fixedItems.length + 1;
-    const item: FixedBudgetItem = {
-      id: `fix-${Date.now()}`,
-      category: 'Wajib Lainnya',
-      name: '',
-      description: '',
-      fixedAmount: 0,
-      sortOrder: nextOrder,
-    };
-    this.draft.update((d) => ({ ...d, fixedItems: [...d.fixedItems, item] }));
-    this.openSectionAndItem('fixed', item.id);
-    this.dirty.set(true);
-  }
-
-  removeFixedItem(index: number): void {
-    this.draft.update((d) => ({
-      ...d,
-      fixedItems: d.fixedItems.filter((_, i) => i !== index),
-    }));
-    this.dirty.set(true);
+  getFixedSharePercent(item: FixedBudgetItem): number {
+    const total = this.liveSummary().totalPlannedIncome;
+    if (total <= 0) return 0;
+    return Math.min(100, Math.max(0, (item.fixedAmount / total) * 100));
   }
 
   getAllocatedAmount(itemId: string): number {
@@ -222,109 +155,167 @@ export class BudgetSimulationComponent {
     );
   }
 
-  addVariableItem(event?: Event): void {
-    event?.stopPropagation();
-    const nextOrder = this.draft().variableItems.length + 1;
-    const item: VariableBudgetItem = {
-      id: `var-${Date.now()}`,
-      group: 'lifestyle_social',
-      categoryLabel: 'Gaya Hidup & Sosial',
-      name: '',
-      percentOfRemaining: 0,
-      sortOrder: nextOrder,
-    };
-    this.draft.update((d) => ({ ...d, variableItems: [...d.variableItems, item] }));
-    this.openSectionAndItem('variable', item.id);
-    this.dirty.set(true);
+  private async openBudgetDialog<T>(data: BudgetDialogData): Promise<T | undefined> {
+    return firstValueFrom(
+      this.dialog
+        .open(BudgetItemDialogComponent, {
+          width: '420px',
+          maxWidth: '95vw',
+          panelClass: 'moma-rounded-dialog',
+          data,
+        })
+        .afterClosed()
+    );
   }
 
-  addSavingsItem(event?: Event): void {
-    event?.stopPropagation();
-    const nextOrder = this.draft().variableItems.length + 1;
-    const item: VariableBudgetItem = {
-      id: `sav-${Date.now()}`,
-      group: 'savings_investment',
-      categoryLabel: 'Tabungan & Investasi',
-      name: '',
-      percentOfRemaining: 0,
-      sortOrder: nextOrder,
-    };
-    this.draft.update((d) => ({ ...d, variableItems: [...d.variableItems, item] }));
-    this.openSectionAndItem('savings', item.id);
-    this.dirty.set(true);
-  }
-
-  onVariableGroupChangeById(itemId: string, groupKey: VariableGroupKey): void {
-    const label = this.allGroupOptions.find((g) => g.key === groupKey)?.label ?? groupKey;
-    this.draft.update((d) => ({
-      ...d,
-      variableItems: d.variableItems.map((item) =>
-        item.id === itemId ? { ...item, group: groupKey, categoryLabel: label } : item
-      ),
-    }));
-    this.dirty.set(true);
-  }
-
-  removeVariableById(itemId: string): void {
-    this.draft.update((d) => ({
-      ...d,
-      variableItems: d.variableItems.filter((item) => item.id !== itemId),
-    }));
-    this.dirty.set(true);
-  }
-
-  private validateNamesBeforeSave(): boolean {
-    const current = this.draft();
-    const missingIncomes = current.incomes.filter((i) => !i.name.trim());
-    const missingFixed = current.fixedItems.filter((f) => !f.name.trim());
-    const missingVar = current.variableItems.filter((v) => !v.name.trim());
-
-    if (missingIncomes.length === 0 && missingFixed.length === 0 && missingVar.length === 0) {
-      this.validationTried.set(false);
-      return true;
-    }
-
-    this.validationTried.set(true);
-    for (const item of missingIncomes) this.openSectionAndItem('incomes', item.id);
-    for (const item of missingFixed) this.openSectionAndItem('fixed', item.id);
-    for (const item of missingVar) {
-      this.openSectionAndItem(
-        item.group === 'savings_investment' ? 'savings' : 'variable',
-        item.id
-      );
-    }
-
-    this.toast.error('Nama sumber penghasilan dan semua pos anggaran wajib diisi sebelum menyimpan.');
-    return false;
-  }
-
-  async savePeriod(): Promise<void> {
-    if (!this.validateNamesBeforeSave()) return;
+  private async persistDraft(next: BudgetPeriod, successMsg: string): Promise<void> {
+    const prev = this.draft();
+    const normalized = ensureMandatorySalary(next);
+    this.draft.set(normalized);
     this.saving.set(true);
     try {
-      await this.budgetService.savePeriod(this.draft());
-      this.dirty.set(false);
-      this.toast.success(`Budget ${this.monthLabel()} berhasil disimpan`);
+      await this.budgetService.savePeriod(normalized);
+      this.toast.success(successMsg);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Gagal menyimpan budget';
-      this.toast.error(msg);
+      this.draft.set(prev);
+      this.toast.error(err instanceof Error ? err.message : 'Gagal menyimpan perubahan');
     } finally {
       this.saving.set(false);
     }
   }
 
-  async copyPrevMonth(): Promise<void> {
-    const copied = await this.budgetService.copyFromPreviousMonth();
-    if (copied) {
-      this.toast.success('Berhasil menyalin konfigurasi budget dari bulan sebelumnya');
-    } else {
-      this.toast.error('Konfigurasi bulan sebelumnya belum tersedia');
-    }
+  async openIncomeDialog(event: Event | null, item?: IncomeSourcePlan): Promise<void> {
+    event?.stopPropagation();
+    const res = await this.openBudgetDialog<IncomeSourcePlan>({
+      kind: 'income',
+      mode: item ? 'edit' : 'add',
+      item,
+    });
+    if (!res) return;
+
+    this.openSection('incomes');
+    const current = this.draft();
+    const nextIncomes = item
+      ? current.incomes.map((inc) => (inc.id === item.id ? res : inc))
+      : [...current.incomes, res];
+
+    await this.persistDraft(
+      { ...current, incomes: nextIncomes },
+      item ? `"${res.name}" diperbarui` : `"${res.name}" ditambahkan`
+    );
   }
 
-  async saveAsDefault(): Promise<void> {
-    if (!this.validateNamesBeforeSave()) return;
-    await this.budgetService.saveAsDefaultTemplate(this.draft());
-    this.toast.success('Disimpan sebagai template default untuk bulan-bulan berikutnya');
+  async removeIncome(inc: IncomeSourcePlan): Promise<void> {
+    if (inc.isMandatorySalary) return;
+    const confirmed = await this.confirm.ask({
+      title: 'Hapus Sumber Penghasilan?',
+      message: `Sumber "${inc.name}" akan dihapus dari budget ${this.monthLabel()}.`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      warn: true,
+    });
+    if (!confirmed) return;
+
+    const current = this.draft();
+    await this.persistDraft(
+      { ...current, incomes: current.incomes.filter((i) => i.id !== inc.id) },
+      `"${inc.name}" dihapus`
+    );
+  }
+
+  async openFixedDialog(event: Event | null, item?: FixedBudgetItem): Promise<void> {
+    event?.stopPropagation();
+    const current = this.draft();
+    const res = await this.openBudgetDialog<FixedBudgetItem>({
+      kind: 'fixed',
+      mode: item ? 'edit' : 'add',
+      item,
+      nextSortOrder: current.fixedItems.length + 1,
+    });
+    if (!res) return;
+
+    this.openSection('fixed');
+    const nextFixed = item
+      ? current.fixedItems.map((f) => (f.id === item.id ? res : f))
+      : [...current.fixedItems, res];
+
+    await this.persistDraft(
+      { ...current, fixedItems: nextFixed },
+      item ? `"${res.name}" diperbarui` : `"${res.name}" ditambahkan`
+    );
+  }
+
+  async removeFixedItem(item: FixedBudgetItem): Promise<void> {
+    const confirmed = await this.confirm.ask({
+      title: 'Hapus Pos Wajib?',
+      message: `Pos "${item.name}" akan dihapus dari budget ${this.monthLabel()}.`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      warn: true,
+    });
+    if (!confirmed) return;
+
+    const current = this.draft();
+    await this.persistDraft(
+      { ...current, fixedItems: current.fixedItems.filter((f) => f.id !== item.id) },
+      `"${item.name}" dihapus`
+    );
+  }
+
+  async openVariableDialog(
+    event: Event | null,
+    kind: 'variable' | 'savings',
+    item?: VariableBudgetItem
+  ): Promise<void> {
+    event?.stopPropagation();
+    const current = this.draft();
+    const res = await this.openBudgetDialog<VariableBudgetItem>({
+      kind,
+      mode: item ? 'edit' : 'add',
+      item,
+      nextSortOrder: current.variableItems.length + 1,
+    });
+    if (!res) return;
+
+    this.openSection(kind === 'savings' ? 'savings' : 'variable');
+    const nextVars = item
+      ? current.variableItems.map((v) => (v.id === item.id ? res : v))
+      : [...current.variableItems, res];
+
+    await this.persistDraft(
+      { ...current, variableItems: nextVars },
+      item ? `"${res.name}" diperbarui` : `"${res.name}" ditambahkan`
+    );
+  }
+
+  async removeVariableItem(item: VariableBudgetItem): Promise<void> {
+    const confirmed = await this.confirm.ask({
+      title: 'Hapus Pos Anggaran?',
+      message: `Pos "${item.name}" akan dihapus dari budget ${this.monthLabel()}.`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      warn: true,
+    });
+    if (!confirmed) return;
+
+    const current = this.draft();
+    await this.persistDraft(
+      { ...current, variableItems: current.variableItems.filter((v) => v.id !== item.id) },
+      `"${item.name}" dihapus`
+    );
+  }
+
+  async openTargetsDialog(): Promise<void> {
+    const current = this.draft();
+    const res = await this.openBudgetDialog<IdealTargets>({
+      kind: 'targets',
+      targets: current.idealTargets,
+    });
+    if (!res) return;
+
+    await this.persistDraft(
+      { ...current, idealTargets: res },
+      'Batas target ideal diperbarui'
+    );
   }
 }

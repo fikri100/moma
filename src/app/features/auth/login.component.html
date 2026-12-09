@@ -1,88 +1,191 @@
 <div class="login-wrapper">
-  <mat-card class="login-card">
-    <div class="brand">
-      <div class="brand-logo">m</div>
-      <div>
-        <h1>moma</h1>
-        <p>Money Management Multi-Bulan &amp; Dompet</p>
+  <div class="login-stage">
+    <!-- Brand Hero -->
+    <div class="brand-hero">
+      <div class="brand-logo-sq">
+        <img src="logo.png" alt="MOMA" />
+      </div>
+      <h1>MOMA</h1>
+      <p>Kelola gaji, budget, dan dompet lebih terarah</p>
+    </div>
+
+    <div class="login-card">
+      <div class="config-warning" *ngIf="!fb.isConfigured">
+        <mat-icon>warning</mat-icon>
+        <div>
+          <strong>Firebase Config Belum Diisi</strong>
+          <p>
+            Tempelkan <code>firebaseConfig</code> ke
+            <code>environment.ts</code> sebelum login.
+          </p>
+        </div>
+      </div>
+
+      <div class="error-banner" *ngIf="errorMessage()">
+        <mat-icon>error_outline</mat-icon>
+        <span>{{ errorMessage() }}</span>
+      </div>
+
+      <!-- Modern Segmented Pill Switcher -->
+      <div class="segmented-bar auth-switch">
+        <button
+          type="button"
+          class="seg-btn"
+          [class.active]="mode() === 'login'"
+          (click)="switchMode('login')"
+        >
+          Masuk
+        </button>
+        <button
+          type="button"
+          class="seg-btn"
+          [class.active]="mode() === 'register'"
+          (click)="switchMode('register')"
+        >
+          Daftar Akun
+        </button>
+      </div>
+
+      <!-- Login Form -->
+      <form class="auth-form" *ngIf="mode() === 'login'" (ngSubmit)="loginEmail()">
+        <mat-form-field appearance="outline" class="modern-field">
+          <mat-label>Email</mat-label>
+          <mat-icon matIconPrefix class="field-icon">mail_outline</mat-icon>
+          <input
+            matInput
+            type="email"
+            [(ngModel)]="email"
+            name="loginEmail"
+            placeholder="nama@email.com"
+            required
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="modern-field">
+          <mat-label>Password</mat-label>
+          <mat-icon matIconPrefix class="field-icon">lock_outline</mat-icon>
+          <input
+            matInput
+            [type]="hidePassword() ? 'password' : 'text'"
+            [(ngModel)]="password"
+            name="loginPass"
+            placeholder="Masukkan password"
+            required
+          />
+          <button
+            type="button"
+            mat-icon-button
+            matIconSuffix
+            (click)="hidePassword.set(!hidePassword())"
+            [attr.aria-label]="hidePassword() ? 'Tampilkan password' : 'Sembunyikan password'"
+          >
+            <mat-icon>{{ hidePassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+        </mat-form-field>
+
+        <button
+          mat-flat-button
+          color="primary"
+          type="submit"
+          class="submit-pill-btn"
+          [disabled]="loading() || !fb.isConfigured || !email || !password"
+        >
+          {{ loading() ? 'Memproses...' : 'Masuk' }}
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form class="auth-form" *ngIf="mode() === 'register'" (ngSubmit)="registerEmail()">
+        <mat-form-field appearance="outline" class="modern-field">
+          <mat-label>Nama Lengkap</mat-label>
+          <mat-icon matIconPrefix class="field-icon">person_outline</mat-icon>
+          <input
+            matInput
+            [(ngModel)]="displayName"
+            name="regName"
+            placeholder="Nama panggilan / lengkap"
+            required
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="modern-field">
+          <mat-label>Email</mat-label>
+          <mat-icon matIconPrefix class="field-icon">mail_outline</mat-icon>
+          <input
+            matInput
+            type="email"
+            [(ngModel)]="email"
+            name="regEmail"
+            placeholder="nama@email.com"
+            required
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="modern-field">
+          <mat-label>Password (min. 6 karakter)</mat-label>
+          <mat-icon matIconPrefix class="field-icon">lock_outline</mat-icon>
+          <input
+            matInput
+            [type]="hidePassword() ? 'password' : 'text'"
+            [(ngModel)]="password"
+            name="regPass"
+            placeholder="Minimal 6 karakter"
+            required
+          />
+          <button
+            type="button"
+            mat-icon-button
+            matIconSuffix
+            (click)="hidePassword.set(!hidePassword())"
+            [attr.aria-label]="hidePassword() ? 'Tampilkan password' : 'Sembunyikan password'"
+          >
+            <mat-icon>{{ hidePassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+        </mat-form-field>
+
+        <button
+          mat-flat-button
+          color="primary"
+          type="submit"
+          class="submit-pill-btn"
+          [disabled]="loading() || !fb.isConfigured || !email || !password || !displayName"
+        >
+          {{ loading() ? 'Mendaftarkan...' : 'Buat Akun Baru' }}
+        </button>
+      </form>
+
+      <div class="divider"><span>atau</span></div>
+
+      <!-- Google Icon-Only Squircle Button -->
+      <div class="social-row">
+        <button
+          type="button"
+          class="google-icon-btn"
+          (click)="loginGoogle()"
+          [disabled]="loading() || !fb.isConfigured"
+          aria-label="Masuk dengan Google"
+          matTooltip="Masuk dengan Google"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44a5.51 5.51 0 0 1-2.39 3.62v3.01h3.87c2.26-2.08 3.57-5.15 3.57-8.87z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.1A12 12 0 0 0 12 24z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l4-3.1z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.28 6.62l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"
+            />
+          </svg>
+        </button>
       </div>
     </div>
-
-    <div class="config-warning" *ngIf="!fb.isConfigured">
-      <mat-icon>warning</mat-icon>
-      <div>
-        <strong>Firebase Config Belum Diisi</strong>
-        <p>
-          Tempelkan <code>firebaseConfig</code> dari Firebase Console ke
-          <code>src/environments/environment.development.ts</code> dan
-          <code>src/environments/environment.ts</code> sebelum login.
-        </p>
-      </div>
-    </div>
-
-    <div class="error-banner" *ngIf="errorMessage()">
-      <mat-icon>error_outline</mat-icon>
-      <span>{{ errorMessage() }}</span>
-    </div>
-
-    <button
-      mat-stroked-button
-      class="google-btn"
-      (click)="loginGoogle()"
-      [disabled]="loading() || !fb.isConfigured"
-    >
-      <mat-icon>login</mat-icon>
-      Masuk dengan Google
-    </button>
-
-    <div class="divider"><span>atau gunakan Email</span></div>
-
-    <mat-tab-group>
-      <mat-tab label="Masuk">
-        <form class="auth-form" (ngSubmit)="loginEmail()">
-          <mat-form-field appearance="outline">
-            <mat-label>Email</mat-label>
-            <input matInput type="email" [(ngModel)]="email" name="loginEmail" required />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Password</mat-label>
-            <input matInput type="password" [(ngModel)]="password" name="loginPass" required />
-          </mat-form-field>
-          <button
-            mat-flat-button
-            color="primary"
-            type="submit"
-            [disabled]="loading() || !fb.isConfigured || !email || !password"
-          >
-            {{ loading() ? 'Memproses...' : 'Masuk' }}
-          </button>
-        </form>
-      </mat-tab>
-
-      <mat-tab label="Daftar Akun">
-        <form class="auth-form" (ngSubmit)="registerEmail()">
-          <mat-form-field appearance="outline">
-            <mat-label>Nama Lengkap</mat-label>
-            <input matInput [(ngModel)]="displayName" name="regName" required />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Email</mat-label>
-            <input matInput type="email" [(ngModel)]="email" name="regEmail" required />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>Password (min. 6 karakter)</mat-label>
-            <input matInput type="password" [(ngModel)]="password" name="regPass" required />
-          </mat-form-field>
-          <button
-            mat-flat-button
-            color="primary"
-            type="submit"
-            [disabled]="loading() || !fb.isConfigured || !email || !password || !displayName"
-          >
-            {{ loading() ? 'Mendaftarkan...' : 'Buat Akun Baru' }}
-          </button>
-        </form>
-      </mat-tab>
-    </mat-tab-group>
-  </mat-card>
+  </div>
 </div>

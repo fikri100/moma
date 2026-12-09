@@ -1,5 +1,6 @@
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { ChartConfiguration } from 'chart.js';
+import { TrackingStatus } from '../../core/models/moma.models';
 import { BudgetService } from '../../core/services/budget.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import {
@@ -19,6 +20,9 @@ export class TrackingComponent {
   readonly budget = inject(BudgetService);
   readonly txService = inject(TransactionService);
 
+  readonly statusFilter = signal<'all' | TrackingStatus>('all');
+  readonly chartExpanded = signal<boolean>(false);
+
   readonly monthLabel = computed(
     () => `${getMonthName(this.budget.selectedMonth())} ${this.budget.selectedYear()}`
   );
@@ -32,6 +36,23 @@ export class TrackingComponent {
       this.budget.activeBudgetOrTemplate(),
       this.txService.monthlyTransactions()
     )
+  );
+
+  readonly filteredRows = computed(() => {
+    const filter = this.statusFilter();
+    const list = this.rows();
+    if (filter === 'all') return list;
+    return list.filter((r) => r.status === filter);
+  });
+
+  readonly overbudgetCount = computed(
+    () => this.rows().filter((r) => r.status === 'Overbudget').length
+  );
+  readonly amanCount = computed(
+    () => this.rows().filter((r) => r.status === 'Aman').length
+  );
+  readonly belumCount = computed(
+    () => this.rows().filter((r) => r.status === 'Belum Terpakai').length
   );
 
   readonly totalBudget = computed(() =>

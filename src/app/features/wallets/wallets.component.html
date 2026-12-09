@@ -1,0 +1,98 @@
+<div class="page-container">
+  <mat-card class="section-card">
+    <div class="section-head">
+      <div>
+        <h2>Dompet &amp; Rekening ({{ walletService.wallets().length }})</h2>
+        <div class="total-sub">
+          Total saldo aktif:
+          <strong class="mono-num">{{ walletService.totalBalance() | rupiah }}</strong>
+        </div>
+      </div>
+      <button
+        mat-flat-button
+        color="primary"
+        class="add-wallet-btn"
+        *ngIf="ws.canEdit()"
+        (click)="openAddWallet()"
+      >
+        <mat-icon>add</mat-icon>
+        Tambah
+      </button>
+    </div>
+
+    <div class="list-stack">
+      <div
+        class="wallet-card"
+        *ngFor="let w of walletService.wallets()"
+        [class.inactive]="!w.isActive"
+      >
+        <div class="wallet-left">
+          <div class="wallet-squircle" [style.background]="w.color + '1a'" [style.color]="w.color">
+            <mat-icon>{{ w.icon }}</mat-icon>
+          </div>
+          <div class="wallet-meta">
+            <div class="wallet-name-row">
+              <strong class="wallet-name">{{ w.name }}</strong>
+              <span class="inactive-pill" *ngIf="!w.isActive">Nonaktif</span>
+            </div>
+            <span class="wallet-category">{{ categoryLabel(w.category) }}</span>
+          </div>
+        </div>
+
+        <div class="wallet-right">
+          <span class="wallet-balance mono-num">{{ w.currentBalance | rupiah }}</span>
+
+          <button
+            type="button"
+            mat-icon-button
+            class="wallet-more-btn"
+            *ngIf="ws.canEdit()"
+            [matMenuTriggerFor]="walletMenu"
+            [disabled]="deletingId() === w.id"
+            aria-label="Aksi Dompet"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+
+          <mat-menu #walletMenu="matMenu" class="user-popover-menu" xPosition="before">
+            <button mat-menu-item class="user-menu-btn" (click)="openEditWallet(w)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon">
+                  <mat-icon>edit</mat-icon>
+                </span>
+                <span class="user-menu-label">Edit Dompet</span>
+              </span>
+            </button>
+
+            <button mat-menu-item class="user-menu-btn" (click)="toggleWalletActive(w)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon">
+                  <mat-icon>{{ w.isActive ? 'visibility_off' : 'visibility' }}</mat-icon>
+                </span>
+                <span class="user-menu-label">
+                  {{ w.isActive ? 'Nonaktifkan' : 'Aktifkan' }}
+                </span>
+              </span>
+            </button>
+
+            <mat-divider class="user-menu-divider" *ngIf="walletService.wallets().length > 1"></mat-divider>
+
+            <button
+              mat-menu-item
+              class="user-menu-btn danger"
+              *ngIf="walletService.wallets().length > 1"
+              (click)="confirmDeleteWallet(w)"
+            >
+              <span class="user-menu-row">
+                <span class="user-menu-icon danger">
+                  <mat-icon>delete_outline</mat-icon>
+                </span>
+                <span class="user-menu-label">Hapus</span>
+              </span>
+            </button>
+          </mat-menu>
+        </div>
+      </div>
+    </div>
+  </mat-card>
+</div>

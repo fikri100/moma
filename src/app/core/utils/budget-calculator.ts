@@ -12,6 +12,8 @@ import {
   VariableGroupKey,
 } from '../models/moma.models';
 
+export const DEFAULT_PAYDAY_TARGET_DAY = 28;
+
 export const INDONESIAN_MONTHS = [
   'Januari',
   'Februari',
@@ -27,12 +29,160 @@ export const INDONESIAN_MONTHS = [
   'Desember',
 ] as const;
 
+export interface PaydayCycleInfo {
+  id: string;
+  year: number;
+  month: number;
+  start: Date;
+  end: Date;
+  rangeLabel: string;
+}
+
 export function formatYearMonth(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
 export function getMonthName(month: number): string {
   return INDONESIAN_MONTHS[month - 1] ?? '';
+}
+
+export function startOfDayEpoch(epochOrDate: number | Date): number {
+  const d = new Date(epochOrDate);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+}
+
+export function endOfDayEpoch(epochOrDate: number | Date): number {
+  const d = new Date(epochOrDate);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+}
+
+export function formatThousandsId(
+  val: number | null | undefined,
+  allowNegative = false
+): string {
+  if (val === null || val === undefined || val === 0 || Number.isNaN(val)) return '';
+  const abs = Math.round(Math.abs(val));
+  const formatted = abs.toLocaleString('id-ID');
+  return allowNegative && val < 0 ? `-${formatted}` : formatted;
+}
+
+export function parseThousandsId(
+  raw: string,
+  allowNegative = false
+): { value: number | null; text: string } {
+  const trimmed = String(raw || '').trim();
+  const isNeg = allowNegative && trimmed.startsWith('-');
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) {
+    return { value: null, text: isNeg ? '-' : '' };
+  }
+  const num = Number(digits) * (isNeg ? -1 : 1);
+  return { value: num, text: formatThousandsId(num, allowNegative) };
+}
+
+export function addMonthsToPeriod(
+  year: number,
+  month: number,
+  delta: number
+): { year: number; month: number } {
+  const total = year * 12 + (month - 1) + delta;
+  const nextYear = Math.floor(total / 12);
+  const nextMonth = ((total % 12) + 12) % 12 + 1;
+  return { year: nextYear, month: nextMonth };
+}
+
+export function getEffectivePaydayDate(
+  cycleYear: number,
+  cycleMonth: number,
+  targetDay: number = DEFAULT_PAYDAY_TARGET_DAY
+): Date {
+  const clampedTarget = Math.min(31, Math.max(1, Math.round(targetDay || DEFAULT_PAYDAY_TARGET_DAY)));
+  // Jika gajian tgl 15..31, mayoritas hari siklus ada di bulan kalender berikutnya.
+  const anchor =
+    clampedTarget >= 15
+      ? addMonthsToPeriod(cycleYear, cycleMonth, -1)
+      : { year: cycleYear, month: cycleMonth };
+
+  const daysInAnchorMonth = new Date(anchor.year, anchor.month, 0).getDate();
+  const actualDay = Math.min(clampedTarget, daysInAnchorMonth);
+  return new Date(anchor.year, anchor.month - 1, actualDay, 0, 0, 0, 0);
+}
+
+export function getCycleStartDate(
+  cycleYear: number,
+  cycleMonth: number,
+  targetDay: number = DEFAULT_PAYDAY_TARGET_DAY,
+  periodsById?: Map<string, BudgetPeriod>
+): Date {
+  const id = formatYearMonth(cycleYear, cycleMonth);
+  const saved = periodsById?.get(id);
+  if (saved?.cycleStartDate) {
+    return new Date(startOfDayEpoch(saved.cycleStartDate));
+  }
+  return getEffectivePaydayDate(cycleYear, cycleMonth, targetDay);
+}
+
+export function formatCycleRangeLabel(start: Date, end: Date): string {
+  const fmt = (d: Date, withYear = false) => {
+    const shortMonth = getMonthName(d.getMonth() + 1).slice(0, 3);
+    return withYear ? `${d.getDate()} ${shortMonth} ${d.getFullYear()}` : `${d.getDate()} ${shortMonth}`;
+  };
+  const crossYear = start.getFullYear() !== end.getFullYear();
+  return `${fmt(start, crossYear)} – ${fmt(end, crossYear)}`;
+}
+
+export function getCycleRange(
+  cycleYear: number,
+  cycleMonth: number,
+  targetDay: number = DEFAULT_PAYDAY_TARGET_DAY,
+  periodsById?: Map<string, BudgetPeriod>
+): PaydayCycleInfo {
+  const start = getCycleStartDate(cycleYear, cycleMonth, targetDay, periodsById);
+  const next = addMonthsToPeriod(cycleYear, cycleMonth, 1);
+  let nextStart = getCycleStartDate(next.year, next.month, targetDay, periodsById);
+  if (nextStart.getTime() <= start.getTime()) {
+    nextStart = getEffectivePaydayDate(next.year, next.month, targetDay);
+  }
+  const end = new Date(nextStart.getTime() - 1);
+  return {
+    id: formatYearMonth(cycleYear, cycleMonth),
+    year: cycleYear,
+    month: cycleMonth,
+    start,
+    end,
+    rangeLabel: formatCycleRangeLabel(start, end),
+  };
+}
+
+export function resolveCycleForDate(
+  epochOrDate: number | Date,
+  targetDay: number = DEFAULT_PAYDAY_TARGET_DAY,
+  periodsById?: Map<string, BudgetPeriod>
+): PaydayCycleInfo {
+  const dayStart = startOfDayEpoch(epochOrDate);
+  const d = new Date(dayStart);
+  const baseYear = d.getFullYear();
+  const baseMonth = d.getMonth() + 1;
+
+  for (const offset of [2, 1, 0, -1, -2]) {
+    const candidate = addMonthsToPeriod(baseYear, baseMonth, offset);
+    const start = getCycleStartDate(
+      candidate.year,
+      candidate.month,
+      targetDay,
+      periodsById
+    );
+    if (start.getTime() <= dayStart) {
+      return getCycleRange(
+        candidate.year,
+        candidate.month,
+        targetDay,
+        periodsById
+      );
+    }
+  }
+
+  return getCycleRange(baseYear, baseMonth, targetDay, periodsById);
 }
 
 export function ensureMandatorySalary(period: BudgetPeriod): BudgetPeriod {
@@ -201,7 +351,7 @@ export function calculateMonthlyTracking(
   const expenseMap = new Map<string, number>();
 
   for (const tx of transactions) {
-    if (tx.type !== 'expense' || !tx.budgetItemId) continue;
+    if ((tx.type !== 'expense' && tx.type !== 'transfer') || !tx.budgetItemId) continue;
     expenseMap.set(tx.budgetItemId, (expenseMap.get(tx.budgetItemId) ?? 0) + tx.amount);
   }
 
@@ -270,7 +420,7 @@ export function calculateAnnualRecap(
   }
 
   for (const tx of yearTransactions) {
-    if (tx.type !== 'expense' || !tx.budgetItemId) continue;
+    if ((tx.type !== 'expense' && tx.type !== 'transfer') || !tx.budgetItemId) continue;
     const mIdx = tx.month - 1;
     if (mIdx < 0 || mIdx > 11) continue;
     let arr = matrix.get(tx.budgetItemId);
@@ -281,7 +431,7 @@ export function calculateAnnualRecap(
         itemId: tx.budgetItemId,
         category: tx.budgetCategory || 'Lainnya',
         name: tx.budgetItemName || tx.budgetItemId,
-        groupKey: 'lifestyle_social',
+        groupKey: tx.type === 'transfer' ? 'savings_investment' : 'lifestyle_social',
       });
     }
     arr[mIdx] += tx.amount;

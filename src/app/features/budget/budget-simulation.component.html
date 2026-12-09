@@ -1,439 +1,452 @@
 <div class="page-container">
-  <div class="page-header" *ngIf="ws.canEdit()">
-    <div class="header-actions">
-      <button mat-stroked-button (click)="copyPrevMonth()">
-        <mat-icon>content_copy</mat-icon>
-        Salin Lalu
-      </button>
-      <button mat-stroked-button (click)="saveAsDefault()">
-        <mat-icon>bookmark_add</mat-icon>
-        Template
-      </button>
-      <button mat-flat-button color="primary" class="save-main-btn" (click)="savePeriod()" [disabled]="saving()">
-        <mat-icon>save</mat-icon>
-        {{ saving() ? 'Menyimpan...' : dirty() ? 'Simpan Perubahan *' : 'Simpan Budget' }}
-      </button>
-    </div>
-  </div>
-
-  <div
-    class="allocation-banner"
-    [class.ok]="liveSummary().isBalanced"
-    [class.warn]="!liveSummary().isBalanced"
-  >
-    <mat-icon>{{ liveSummary().isBalanced ? 'check_circle' : 'warning' }}</mat-icon>
-    <span>
-      <strong>Status:</strong> {{ liveSummary().allocationStatusText }}
-      ({{ liveSummary().totalVariablePercent | number: '1.1-2' }}%)
-    </span>
-  </div>
-
-  <div class="kpi-grid">
-    <mat-card class="kpi-card">
-      <div class="kpi-label">Total Penghasilan</div>
-      <div class="kpi-value mono-num">{{ liveSummary().totalPlannedIncome | rupiah }}</div>
-      <div class="kpi-sub">Gaji: {{ liveSummary().salaryPlannedAmount | rupiah }}</div>
-    </mat-card>
-    <mat-card class="kpi-card">
-      <div class="kpi-label">Pos Wajib (Bagian A)</div>
-      <div class="kpi-value mono-num">{{ liveSummary().subtotalFixed | rupiah }}</div>
-      <div class="kpi-sub">{{ liveSummary().fixedPercentOfIncome | number: '1.1-1' }}% penghasilan</div>
-    </mat-card>
-    <mat-card class="kpi-card">
-      <div class="kpi-label">Sisa (Dasar Bagian B)</div>
-      <div class="kpi-value mono-num text-positive">{{ liveSummary().remainingForVariable | rupiah }}</div>
-      <div class="kpi-sub">{{ liveSummary().remainingPercentOfIncome | number: '1.1-1' }}% siap dibagi</div>
-    </mat-card>
-    <mat-card class="kpi-card">
-      <div class="kpi-label">Selisih Alokasi</div>
-      <div class="kpi-value mono-num">{{ liveSummary().unallocatedDiff | rupiah }}</div>
-      <div class="kpi-sub">Target ideal: Rp 0</div>
-    </mat-card>
-  </div>
-
-  <!-- . Sumber Penghasilan (Collapsible Section & Item Cards) -->
-  <mat-card class="section-card">
-    <div class="accordion-head" (click)="toggleSection('incomes')">
-      <div class="acc-title-wrap">
-        <h2>A. Sumber Penghasilan</h2>
-        <span class="acc-summary mono-num">
-          {{ draft().incomes.length }} sumber · {{ liveSummary().totalPlannedIncome | rupiah }}
-        </span>
+  <!-- Compact Hero Summary Card -->
+  <mat-card class="section-card budget-hero-card">
+    <div class="bh-top">
+      <div>
+        <div class="bh-cycle-label">Siklus {{ budgetService.selectedCycleInfo().rangeLabel }}</div>
+        <div class="bh-total mono-num">{{ liveSummary().totalPlannedIncome | rupiah }}</div>
       </div>
-      <div class="acc-controls">
-        <button
-          mat-stroked-button
-          color="primary"
-          class="mini-add-btn"
-          *ngIf="ws.canEdit()"
-          (click)="addExtraIncome($event)"
-        >
-          <mat-icon>add</mat-icon>
-          Tambah
-        </button>
-        <mat-icon class="chevron">{{ sectionOpen().incomes ? 'expand_less' : 'expand_more' }}</mat-icon>
-      </div>
-    </div>
-
-    <div class="mobile-cards-list" *ngIf="sectionOpen().incomes">
-      <div
-        class="mobile-sim-card"
-        [class.card-invalid]="validationTried() && !inc.name.trim()"
-        *ngFor="let inc of draft().incomes; let i = index"
+      <span
+        class="status-badge"
+        [class.healthy]="liveSummary().isBalanced"
+        [class.warning]="!liveSummary().isBalanced"
       >
-        <div class="item-collapse-head" (click)="toggleItem(inc.id)">
-          <div class="ich-left">
-            <div class="ich-name">
-              <span [class.text-negative]="!inc.name.trim()">
-                {{ inc.name.trim() || '(Nama belum diisi *)' }}
-              </span>
-              <span
-                class="status-badge"
-                [class.healthy]="inc.isMandatorySalary"
-                [class.neutral]="!inc.isMandatorySalary"
-              >
-                {{ inc.isMandatorySalary ? 'Wajib' : 'Tambahan' }}
-              </span>
-            </div>
-            <div class="ich-sub mono-num">
-              {{
-                liveSummary().totalPlannedIncome > 0
-                  ? ((inc.plannedAmount / liveSummary().totalPlannedIncome) * 100 | number: '1.1-1')
-                  : '0.0'
-              }}% dari total
-            </div>
-          </div>
-          <div class="ich-right">
-            <strong class="mono-num">{{ inc.plannedAmount | rupiah }}</strong>
-            <mat-icon>{{ isItemExpanded(inc.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </div>
-        </div>
+        {{ liveSummary().isBalanced ? '100% Terbagi' : (liveSummary().totalVariablePercent | number: '1.0-1') + '%' }}
+      </span>
+    </div>
 
-        <div class="item-expand-body" *ngIf="isItemExpanded(inc.id)">
-          <label class="m-label">Nama Sumber <span class="req-star">*</span></label>
-          <input
-            class="cell-input m-input"
-            [class.input-invalid]="validationTried() && !inc.name.trim()"
-            [(ngModel)]="inc.name"
-            (ngModelChange)="markDirty()"
-            placeholder="Wajib diisi, mis. Bonus / Freelance"
-            required
-            [disabled]="!ws.canEdit() || inc.isMandatorySalary"
-          />
-          <small class="field-err" *ngIf="validationTried() && !inc.name.trim()">
-            Nama sumber penghasilan wajib diisi.
-          </small>
-          <div class="m-two-col">
-            <div>
-              <label class="m-label">Nominal (Rp)</label>
-              <input
-                type="number"
-                inputmode="numeric"
-                class="cell-input m-input text-right mono-num"
-                [(ngModel)]="inc.plannedAmount"
-                (ngModelChange)="markDirty()"
-                [disabled]="!ws.canEdit()"
-              />
-            </div>
-            <div class="m-action-end" *ngIf="!inc.isMandatorySalary && ws.canEdit()">
-              <button mat-stroked-button color="warn" (click)="removeIncome(i)">
-                <mat-icon>delete</mat-icon>
-                Hapus
-              </button>
-            </div>
-          </div>
-        </div>
+    <div class="bh-metrics">
+      <div class="bh-metric">
+        <span class="bh-m-label">Wajib</span>
+        <strong class="bh-m-val mono-num">{{ liveSummary().subtotalFixed | rupiah }}</strong>
       </div>
+      <div class="bh-metric">
+        <span class="bh-m-label">Siap Bagi</span>
+        <strong class="bh-m-val mono-num text-positive">
+          {{ liveSummary().remainingForVariable | rupiah }}
+        </strong>
+      </div>
+      <div class="bh-metric">
+        <span class="bh-m-label">Selisih</span>
+        <strong
+          class="bh-m-val mono-num"
+          [class.text-warn]="liveSummary().unallocatedDiff !== 0"
+        >
+          {{ liveSummary().unallocatedDiff | rupiah }}
+        </strong>
+      </div>
+    </div>
+
+    <div class="bh-warn-strip" *ngIf="!liveSummary().isBalanced">
+      <mat-icon>info_outline</mat-icon>
+      <span>{{ liveSummary().allocationStatusText }}</span>
     </div>
   </mat-card>
 
-  <!-- B. Pengeluaran Wajib (Collapsible Section & Item Cards) -->
-  <mat-card class="section-card">
-    <div class="accordion-head" (click)="toggleSection('fixed')">
-      <div class="acc-title-wrap">
-        <h2>B. Pengeluaran Wajib</h2>
-        <span class="acc-summary mono-num">
-          {{ draft().fixedItems.length }} pos · {{ liveSummary().subtotalFixed | rupiah }} ({{ liveSummary().fixedPercentOfIncome | number: '1.1-1' }}%)
-        </span>
-      </div>
-      <div class="acc-controls">
-        <button
-          mat-stroked-button
-          color="primary"
-          class="mini-add-btn"
-          *ngIf="ws.canEdit()"
-          (click)="addFixedItem($event)"
-        >
-          <mat-icon>add</mat-icon>
-          Pos
-        </button>
-        <mat-icon class="chevron">{{ sectionOpen().fixed ? 'expand_less' : 'expand_more' }}</mat-icon>
-      </div>
-    </div>
-
-    <div class="mobile-cards-list" *ngIf="sectionOpen().fixed">
-      <div
-        class="mobile-sim-card"
-        [class.card-invalid]="validationTried() && !item.name.trim()"
-        *ngFor="let item of draft().fixedItems; let i = index"
+  <!-- Segmented Tab Switch -->
+  <div class="tab-bar-wrap">
+    <div class="segmented-bar">
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="activeTab() === 'items'"
+        (click)="activeTab.set('items')"
       >
-        <div class="item-collapse-head" (click)="toggleItem(item.id)">
-          <div class="ich-left">
-            <div class="ich-name" [class.text-negative]="!item.name.trim()">
-              {{ item.name.trim() || '(Nama pos wajib diisi *)' }}
-            </div>
-            <div class="ich-sub">{{ item.category }}</div>
-          </div>
-          <div class="ich-right">
-            <strong class="mono-num">{{ item.fixedAmount | rupiah }}</strong>
-            <mat-icon>{{ isItemExpanded(item.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </div>
-        </div>
-
-        <div class="item-expand-body" *ngIf="isItemExpanded(item.id)">
-          <label class="m-label">Kategori</label>
-          <input
-            class="cell-input m-input"
-            [(ngModel)]="item.category"
-            (ngModelChange)="markDirty()"
-            [disabled]="!ws.canEdit()"
-            placeholder="Kategori"
-          />
-          <label class="m-label">Nama Pos Wajib <span class="req-star">*</span></label>
-          <input
-            class="cell-input m-input"
-            [class.input-invalid]="validationTried() && !item.name.trim()"
-            [(ngModel)]="item.name"
-            (ngModelChange)="markDirty()"
-            placeholder="Wajib diisi, mis. Cicilan / SPP"
-            required
-            [disabled]="!ws.canEdit()"
-          />
-          <small class="field-err" *ngIf="validationTried() && !item.name.trim()">
-            Nama pos wajib harus diisi.
-          </small>
-          <label class="m-label">Keterangan</label>
-          <input
-            class="cell-input m-input"
-            [(ngModel)]="item.description"
-            (ngModelChange)="markDirty()"
-            [disabled]="!ws.canEdit()"
-            placeholder="Opsional"
-          />
-          <div class="m-two-col">
-            <div>
-              <label class="m-label">Nominal Tetap (Rp)</label>
-              <input
-                type="number"
-                inputmode="numeric"
-                class="cell-input m-input text-right mono-num"
-                [(ngModel)]="item.fixedAmount"
-                (ngModelChange)="markDirty()"
-                [disabled]="!ws.canEdit()"
-              />
-            </div>
-            <div class="m-action-end" *ngIf="ws.canEdit()">
-              <button mat-stroked-button color="warn" (click)="removeFixedItem(i)">
-                <mat-icon>delete</mat-icon>
-                Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </mat-card>
-
-  <!-- C. Alokasi Pengeluaran Sisa (Collapsible Section & Item Cards) -->
-  <mat-card class="section-card">
-    <div class="accordion-head" (click)="toggleSection('variable')">
-      <div class="acc-title-wrap">
-        <h2>C. Alokasi Sisa (%)</h2>
-        <span class="acc-summary mono-num">
-          {{ expenseVariablePercent() | number: '1.1-1' }}% · {{ expenseVariableAmount() | rupiah }}
-        </span>
-      </div>
-      <div class="acc-controls">
-        <button
-          mat-stroked-button
-          color="primary"
-          class="mini-add-btn"
-          *ngIf="ws.canEdit()"
-          (click)="addVariableItem($event)"
-        >
-          <mat-icon>add</mat-icon>
-          Pos
-        </button>
-        <mat-icon class="chevron">{{ sectionOpen().variable ? 'expand_less' : 'expand_more' }}</mat-icon>
-      </div>
-    </div>
-
-    <div class="mobile-cards-list" *ngIf="sectionOpen().variable">
-      <div
-        class="mobile-sim-card"
-        [class.card-invalid]="validationTried() && !item.name.trim()"
-        *ngFor="let item of expenseVariableItems()"
+        Pos Anggaran
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="activeTab() === 'analysis'"
+        (click)="activeTab.set('analysis')"
       >
-        <div class="item-collapse-head" (click)="toggleItem(item.id)">
-          <div class="ich-left">
-            <div class="ich-name" [class.text-negative]="!item.name.trim()">
-              {{ item.name.trim() || '(Nama pos wajib diisi *)' }}
-            </div>
-            <div class="ich-sub">{{ item.categoryLabel }} · {{ item.percentOfRemaining }}% sisa</div>
-          </div>
-          <div class="ich-right">
-            <strong class="mono-num text-positive">
-              {{ getAllocatedAmount(item.id) | rupiah }}
-            </strong>
-            <mat-icon>{{ isItemExpanded(item.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </div>
-        </div>
+        Analisis
+      </button>
+    </div>
+  </div>
 
-        <div class="item-expand-body" *ngIf="isItemExpanded(item.id)">
-          <label class="m-label">Kelompok Pos</label>
-          <select
-            class="cell-input m-input"
-            [ngModel]="item.group"
-            (ngModelChange)="onVariableGroupChangeById(item.id, $event)"
-            [disabled]="!ws.canEdit()"
+  <!-- TAB 1: POS ANGGARAN -->
+  <ng-container *ngIf="activeTab() === 'items'">
+    <!-- Sumber Penghasilan -->
+    <mat-card class="section-card">
+      <div class="accordion-head" (click)="toggleSection('incomes')">
+        <span class="acc-accent income"></span>
+        <div class="acc-title-wrap">
+          <h2>Sumber Penghasilan</h2>
+          <span class="acc-summary mono-num">
+            {{ draft().incomes.length }} sumber · {{ liveSummary().totalPlannedIncome | rupiah }}
+          </span>
+        </div>
+        <div class="acc-controls">
+          <button
+            mat-flat-button
+            color="primary"
+            class="mini-add-btn"
+            *ngIf="ws.canEdit()"
+            [disabled]="saving()"
+            (click)="openIncomeDialog($event)"
           >
-            <option *ngFor="let g of expenseGroupOptions" [value]="g.key">
-              {{ g.label }}
-            </option>
-          </select>
-          <label class="m-label">Pos Anggaran <span class="req-star">*</span></label>
-          <input
-            class="cell-input m-input"
-            [class.input-invalid]="validationTried() && !item.name.trim()"
-            [(ngModel)]="item.name"
-            (ngModelChange)="markDirty()"
-            placeholder="Wajib diisi, mis. Belanja / Kesehatan"
-            required
-            [disabled]="!ws.canEdit()"
-          />
-          <small class="field-err" *ngIf="validationTried() && !item.name.trim()">
-            Nama pos anggaran wajib diisi.
-          </small>
-          <div class="m-two-col">
-            <div>
-              <label class="m-label">% Sisa Penghasilan</label>
-              <input
-                type="number"
-                step="0.5"
-                inputmode="decimal"
-                class="cell-input m-input text-right mono-num"
-                [(ngModel)]="item.percentOfRemaining"
-                (ngModelChange)="markDirty()"
-                [disabled]="!ws.canEdit()"
-              />
-            </div>
-            <div class="m-action-end" *ngIf="ws.canEdit()">
-              <button mat-stroked-button color="warn" (click)="removeVariableById(item.id)">
-                <mat-icon>delete</mat-icon>
-                Hapus
-              </button>
-            </div>
-          </div>
+            <mat-icon>add</mat-icon>
+            Tambah
+          </button>
+          <mat-icon class="chevron">{{ sectionOpen().incomes ? 'expand_less' : 'expand_more' }}</mat-icon>
         </div>
       </div>
-    </div>
-  </mat-card>
 
-  <!-- D. Tabungan & Investasi (Card Sendiri, Collapsible) -->
-  <mat-card class="section-card">
-    <div class="accordion-head" (click)="toggleSection('savings')">
-      <div class="acc-title-wrap">
-        <h2>D. Tabungan &amp; Investasi (%)</h2>
-        <span class="acc-summary mono-num">
-          {{ savingsPercent() | number: '1.1-1' }}% · {{ savingsAmount() | rupiah }}
-        </span>
+      <div class="budget-items-list" *ngIf="sectionOpen().incomes">
+        <div class="budget-item-row" *ngFor="let inc of draft().incomes">
+          <div class="bir-main">
+            <div class="bir-top">
+              <div class="bir-title-group">
+                <strong class="bir-name">{{ inc.name }}</strong>
+                <span
+                  class="status-badge"
+                  [class.healthy]="inc.isMandatorySalary"
+                  [class.neutral]="!inc.isMandatorySalary"
+                >
+                  {{ inc.isMandatorySalary ? 'Wajib' : 'Tambahan' }}
+                </span>
+              </div>
+              <span class="bir-amount mono-num">{{ inc.plannedAmount | rupiah }}</span>
+            </div>
+
+            <div class="bir-sub-row">
+              <span class="bir-sub mono-num">
+                {{ getIncomeSharePercent(inc) | number: '1.1-1' }}% dari total
+              </span>
+            </div>
+
+            <div class="bir-bar-track">
+              <div
+                class="bir-bar-fill income"
+                [style.width.%]="getIncomeSharePercent(inc)"
+              ></div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            mat-icon-button
+            class="bir-more-btn"
+            *ngIf="ws.canEdit()"
+            [matMenuTriggerFor]="incMenu"
+            [disabled]="saving()"
+            aria-label="Aksi Sumber Penghasilan"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+
+          <mat-menu #incMenu="matMenu" class="user-popover-menu" xPosition="before">
+            <button mat-menu-item class="user-menu-btn" (click)="openIncomeDialog(null, inc)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon"><mat-icon>edit</mat-icon></span>
+                <span class="user-menu-label">Edit</span>
+              </span>
+            </button>
+            <ng-container *ngIf="!inc.isMandatorySalary">
+              <mat-divider class="user-menu-divider"></mat-divider>
+              <button mat-menu-item class="user-menu-btn danger" (click)="removeIncome(inc)">
+                <span class="user-menu-row">
+                  <span class="user-menu-icon danger"><mat-icon>delete_outline</mat-icon></span>
+                  <span class="user-menu-label">Hapus</span>
+                </span>
+              </button>
+            </ng-container>
+          </mat-menu>
+        </div>
       </div>
-      <div class="acc-controls">
+    </mat-card>
+
+    <!-- Pengeluaran Wajib -->
+    <mat-card class="section-card">
+      <div class="accordion-head" (click)="toggleSection('fixed')">
+        <span class="acc-accent fixed"></span>
+        <div class="acc-title-wrap">
+          <h2>Pengeluaran Wajib</h2>
+          <span class="acc-summary mono-num">
+            {{ draft().fixedItems.length }} pos · {{ liveSummary().subtotalFixed | rupiah }}
+            ({{ liveSummary().fixedPercentOfIncome | number: '1.1-1' }}%)
+          </span>
+        </div>
+        <div class="acc-controls">
+          <button
+            mat-flat-button
+            color="primary"
+            class="mini-add-btn"
+            *ngIf="ws.canEdit()"
+            [disabled]="saving()"
+            (click)="openFixedDialog($event)"
+          >
+            <mat-icon>add</mat-icon>
+            Tambah
+          </button>
+          <mat-icon class="chevron">{{ sectionOpen().fixed ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </div>
+      </div>
+
+      <div class="budget-items-list" *ngIf="sectionOpen().fixed">
+        <div class="empty-hint" *ngIf="draft().fixedItems.length === 0">
+          Belum ada pos pengeluaran wajib.
+        </div>
+
+        <div class="budget-item-row" *ngFor="let item of draft().fixedItems">
+          <div class="bir-main">
+            <div class="bir-top">
+              <div class="bir-title-group">
+                <strong class="bir-name">{{ item.name }}</strong>
+                <span class="bir-tag" *ngIf="item.category">{{ item.category }}</span>
+              </div>
+              <span class="bir-amount mono-num">{{ item.fixedAmount | rupiah }}</span>
+            </div>
+
+            <div class="bir-sub-row">
+              <span class="bir-sub">
+                {{ getFixedSharePercent(item) | number: '1.1-1' }}% penghasilan
+                <ng-container *ngIf="item.description"> · {{ item.description }}</ng-container>
+              </span>
+            </div>
+
+            <div class="bir-bar-track">
+              <div
+                class="bir-bar-fill fixed"
+                [style.width.%]="getFixedSharePercent(item)"
+              ></div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            mat-icon-button
+            class="bir-more-btn"
+            *ngIf="ws.canEdit()"
+            [matMenuTriggerFor]="fixMenu"
+            [disabled]="saving()"
+            aria-label="Aksi Pos Wajib"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+
+          <mat-menu #fixMenu="matMenu" class="user-popover-menu" xPosition="before">
+            <button mat-menu-item class="user-menu-btn" (click)="openFixedDialog(null, item)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon"><mat-icon>edit</mat-icon></span>
+                <span class="user-menu-label">Edit</span>
+              </span>
+            </button>
+            <mat-divider class="user-menu-divider"></mat-divider>
+            <button mat-menu-item class="user-menu-btn danger" (click)="removeFixedItem(item)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon danger"><mat-icon>delete_outline</mat-icon></span>
+                <span class="user-menu-label">Hapus</span>
+              </span>
+            </button>
+          </mat-menu>
+        </div>
+      </div>
+    </mat-card>
+
+    <!-- Alokasi Sisa (%) -->
+    <mat-card class="section-card">
+      <div class="accordion-head" (click)="toggleSection('variable')">
+        <span class="acc-accent variable"></span>
+        <div class="acc-title-wrap">
+          <h2>Alokasi Sisa (%)</h2>
+          <span class="acc-summary mono-num">
+            {{ expenseVariablePercent() | number: '1.1-1' }}% · {{ expenseVariableAmount() | rupiah }}
+          </span>
+        </div>
+        <div class="acc-controls">
+          <button
+            mat-flat-button
+            color="primary"
+            class="mini-add-btn"
+            *ngIf="ws.canEdit()"
+            [disabled]="saving()"
+            (click)="openVariableDialog($event, 'variable')"
+          >
+            <mat-icon>add</mat-icon>
+            Tambah
+          </button>
+          <mat-icon class="chevron">{{ sectionOpen().variable ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </div>
+      </div>
+
+      <div class="budget-items-list" *ngIf="sectionOpen().variable">
+        <div class="empty-hint" *ngIf="expenseVariableItems().length === 0">
+          Belum ada pos alokasi sisa.
+        </div>
+
+        <div class="budget-item-row" *ngFor="let item of expenseVariableItems()">
+          <div class="bir-main">
+            <div class="bir-top">
+              <div class="bir-title-group">
+                <strong class="bir-name">{{ item.name }}</strong>
+              </div>
+              <span class="bir-amount mono-num text-positive">
+                {{ getAllocatedAmount(item.id) | rupiah }}
+              </span>
+            </div>
+
+            <div class="bir-sub-row">
+              <span class="bir-sub">
+                {{ item.categoryLabel }} · {{ item.percentOfRemaining }}% sisa
+              </span>
+            </div>
+
+            <div class="bir-bar-track">
+              <div
+                class="bir-bar-fill variable"
+                [style.width.%]="item.percentOfRemaining > 100 ? 100 : item.percentOfRemaining"
+              ></div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            mat-icon-button
+            class="bir-more-btn"
+            *ngIf="ws.canEdit()"
+            [matMenuTriggerFor]="varMenu"
+            [disabled]="saving()"
+            aria-label="Aksi Pos Alokasi"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+
+          <mat-menu #varMenu="matMenu" class="user-popover-menu" xPosition="before">
+            <button
+              mat-menu-item
+              class="user-menu-btn"
+              (click)="openVariableDialog(null, 'variable', item)"
+            >
+              <span class="user-menu-row">
+                <span class="user-menu-icon"><mat-icon>edit</mat-icon></span>
+                <span class="user-menu-label">Edit</span>
+              </span>
+            </button>
+            <mat-divider class="user-menu-divider"></mat-divider>
+            <button mat-menu-item class="user-menu-btn danger" (click)="removeVariableItem(item)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon danger"><mat-icon>delete_outline</mat-icon></span>
+                <span class="user-menu-label">Hapus</span>
+              </span>
+            </button>
+          </mat-menu>
+        </div>
+      </div>
+    </mat-card>
+
+    <!-- Tabungan & Investasi (%) -->
+    <mat-card class="section-card">
+      <div class="accordion-head" (click)="toggleSection('savings')">
+        <span class="acc-accent savings"></span>
+        <div class="acc-title-wrap">
+          <h2>Tabungan &amp; Investasi (%)</h2>
+          <span class="acc-summary mono-num">
+            {{ savingsPercent() | number: '1.1-1' }}% · {{ savingsAmount() | rupiah }}
+          </span>
+        </div>
+        <div class="acc-controls">
+          <button
+            mat-flat-button
+            color="primary"
+            class="mini-add-btn"
+            *ngIf="ws.canEdit()"
+            [disabled]="saving()"
+            (click)="openVariableDialog($event, 'savings')"
+          >
+            <mat-icon>add</mat-icon>
+            Tambah
+          </button>
+          <mat-icon class="chevron">{{ sectionOpen().savings ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </div>
+      </div>
+
+      <div class="budget-items-list" *ngIf="sectionOpen().savings">
+        <div class="empty-hint" *ngIf="savingsItems().length === 0">
+          Belum ada pos tabungan atau investasi.
+        </div>
+
+        <div class="budget-item-row" *ngFor="let item of savingsItems()">
+          <div class="bir-main">
+            <div class="bir-top">
+              <div class="bir-title-group">
+                <strong class="bir-name">{{ item.name }}</strong>
+              </div>
+              <span class="bir-amount mono-num text-positive">
+                {{ getAllocatedAmount(item.id) | rupiah }}
+              </span>
+            </div>
+
+            <div class="bir-sub-row">
+              <span class="bir-sub mono-num">{{ item.percentOfRemaining }}% dari sisa penghasilan</span>
+            </div>
+
+            <div class="bir-bar-track">
+              <div
+                class="bir-bar-fill savings"
+                [style.width.%]="item.percentOfRemaining > 100 ? 100 : item.percentOfRemaining"
+              ></div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            mat-icon-button
+            class="bir-more-btn"
+            *ngIf="ws.canEdit()"
+            [matMenuTriggerFor]="savMenu"
+            [disabled]="saving()"
+            aria-label="Aksi Pos Tabungan"
+          >
+            <mat-icon>more_vert</mat-icon>
+          </button>
+
+          <mat-menu #savMenu="matMenu" class="user-popover-menu" xPosition="before">
+            <button
+              mat-menu-item
+              class="user-menu-btn"
+              (click)="openVariableDialog(null, 'savings', item)"
+            >
+              <span class="user-menu-row">
+                <span class="user-menu-icon"><mat-icon>edit</mat-icon></span>
+                <span class="user-menu-label">Edit</span>
+              </span>
+            </button>
+            <mat-divider class="user-menu-divider"></mat-divider>
+            <button mat-menu-item class="user-menu-btn danger" (click)="removeVariableItem(item)">
+              <span class="user-menu-row">
+                <span class="user-menu-icon danger"><mat-icon>delete_outline</mat-icon></span>
+                <span class="user-menu-label">Hapus</span>
+              </span>
+            </button>
+          </mat-menu>
+        </div>
+      </div>
+    </mat-card>
+  </ng-container>
+
+  <!-- TAB 2: ANALISIS -->
+  <ng-container *ngIf="activeTab() === 'analysis'">
+    <mat-card class="section-card">
+      <div class="analysis-head">
+        <div>
+          <h2>Proporsi vs Target Ideal</h2>
+          <span class="acc-summary">4 kelompok anggaran</span>
+        </div>
         <button
           mat-stroked-button
-          color="primary"
-          class="mini-add-btn"
+          type="button"
+          class="target-cfg-btn"
           *ngIf="ws.canEdit()"
-          (click)="addSavingsItem($event)"
+          [disabled]="saving()"
+          (click)="openTargetsDialog()"
         >
-          <mat-icon>add</mat-icon>
-          Pos
+          <mat-icon>tune</mat-icon>
+          Atur Target
         </button>
-        <mat-icon class="chevron">{{ sectionOpen().savings ? 'expand_less' : 'expand_more' }}</mat-icon>
       </div>
-    </div>
 
-    <div class="mobile-cards-list" *ngIf="sectionOpen().savings">
-      <div
-        class="mobile-sim-card"
-        [class.card-invalid]="validationTried() && !item.name.trim()"
-        *ngFor="let item of savingsItems()"
-      >
-        <div class="item-collapse-head" (click)="toggleItem(item.id)">
-          <div class="ich-left">
-            <div class="ich-name" [class.text-negative]="!item.name.trim()">
-              {{ item.name.trim() || '(Nama pos wajib diisi *)' }}
-            </div>
-            <div class="ich-sub">{{ item.percentOfRemaining }}% dari sisa penghasilan</div>
-          </div>
-          <div class="ich-right">
-            <strong class="mono-num text-positive">
-              {{ getAllocatedAmount(item.id) | rupiah }}
-            </strong>
-            <mat-icon>{{ isItemExpanded(item.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </div>
-        </div>
-
-        <div class="item-expand-body" *ngIf="isItemExpanded(item.id)">
-          <label class="m-label">Pos Tabungan / Investasi <span class="req-star">*</span></label>
-          <input
-            class="cell-input m-input"
-            [class.input-invalid]="validationTried() && !item.name.trim()"
-            [(ngModel)]="item.name"
-            (ngModelChange)="markDirty()"
-            placeholder="Wajib diisi, mis. Dana Darurat / Reksadana"
-            required
-            [disabled]="!ws.canEdit()"
-          />
-          <small class="field-err" *ngIf="validationTried() && !item.name.trim()">
-            Nama pos tabungan/investasi wajib diisi.
-          </small>
-          <div class="m-two-col">
-            <div>
-              <label class="m-label">% Sisa Penghasilan</label>
-              <input
-                type="number"
-                step="0.5"
-                inputmode="decimal"
-                class="cell-input m-input text-right mono-num"
-                [(ngModel)]="item.percentOfRemaining"
-                (ngModelChange)="markDirty()"
-                [disabled]="!ws.canEdit()"
-              />
-            </div>
-            <div class="m-action-end" *ngIf="ws.canEdit()">
-              <button mat-stroked-button color="warn" (click)="removeVariableById(item.id)">
-                <mat-icon>delete</mat-icon>
-                Hapus
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </mat-card>
-
-  <!-- Ringkasan Proporsi & Grafik (Collapsible) -->
-  <mat-card class="section-card">
-    <div class="accordion-head" (click)="toggleSection('proportion')">
-      <div class="acc-title-wrap">
-        <h2>Proporsi vs Target Ideal</h2>
-        <span class="acc-summary">4 kelompok anggaran</span>
-      </div>
-      <mat-icon class="chevron">{{ sectionOpen().proportion ? 'expand_less' : 'expand_more' }}</mat-icon>
-    </div>
-
-    <div *ngIf="sectionOpen().proportion" style="margin-top: 12px">
       <div class="prop-cards">
         <div class="prop-card-row" *ngFor="let g of liveSummary().groupSummaries">
           <div>
@@ -454,112 +467,27 @@
         </div>
       </div>
 
-      <div class="target-edit-toggle" *ngIf="ws.canEdit()">
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="editingTargets.set(!editingTargets())"
-        >
-          <mat-icon>{{ editingTargets() ? 'expand_less' : 'tune' }}</mat-icon>
-          {{ editingTargets() ? 'Tutup Pengaturan Target' : 'Ubah Batas Target Ideal (%)' }}
-        </button>
-      </div>
-
-      <div class="target-editor-box" *ngIf="editingTargets() && ws.canEdit()">
-        <div class="target-row">
-          <label>Pengeluaran Wajib (Maks %)</label>
-          <input
-            type="number"
-            inputmode="decimal"
-            class="cell-input text-right mono-num"
-            [(ngModel)]="draft().idealTargets.fixedMaxPct"
-            (ngModelChange)="markDirty()"
-          />
-        </div>
-        <div class="target-row">
-          <label>Rumah Tangga &amp; Transport (Min – Maks %)</label>
-          <div class="target-pair">
-            <input
-              type="number"
-              inputmode="decimal"
-              class="cell-input text-right mono-num"
-              [(ngModel)]="draft().idealTargets.householdMinPct"
-              (ngModelChange)="markDirty()"
-            />
-            <span>–</span>
-            <input
-              type="number"
-              inputmode="decimal"
-              class="cell-input text-right mono-num"
-              [(ngModel)]="draft().idealTargets.householdMaxPct"
-              (ngModelChange)="markDirty()"
-            />
-          </div>
-        </div>
-        <div class="target-row">
-          <label>Gaya Hidup &amp; Sosial (Min – Maks %)</label>
-          <div class="target-pair">
-            <input
-              type="number"
-              inputmode="decimal"
-              class="cell-input text-right mono-num"
-              [(ngModel)]="draft().idealTargets.lifestyleMinPct"
-              (ngModelChange)="markDirty()"
-            />
-            <span>–</span>
-            <input
-              type="number"
-              inputmode="decimal"
-              class="cell-input text-right mono-num"
-              [(ngModel)]="draft().idealTargets.lifestyleMaxPct"
-              (ngModelChange)="markDirty()"
-            />
-          </div>
-        </div>
-        <div class="target-row">
-          <label>Tabungan &amp; Investasi (Min %)</label>
-          <input
-            type="number"
-            inputmode="decimal"
-            class="cell-input text-right mono-num"
-            [(ngModel)]="draft().idealTargets.savingsMinPct"
-            (ngModelChange)="markDirty()"
-          />
-        </div>
-      </div>
-
       <div style="margin-top: 16px">
         <app-chart-canvas type="doughnut" [data]="pieChartData()" [height]="220"></app-chart-canvas>
       </div>
-    </div>
-  </mat-card>
+    </mat-card>
 
-  <!-- Grafik Bar Rincian Alokasi (Collapsible) -->
-  <mat-card class="section-card">
-    <div class="accordion-head" (click)="toggleSection('chart')">
-      <div class="acc-title-wrap">
-        <h2>Grafik Rincian Alokasi (Rp)</h2>
-        <span class="acc-summary">Ketuk untuk {{ sectionOpen().chart ? 'sembunyikan' : 'lihat grafik' }}</span>
+    <mat-card class="section-card">
+      <div class="analysis-head">
+        <div>
+          <h2>Rincian Alokasi (Rp)</h2>
+          <span class="acc-summary">Per pos variabel &amp; tabungan</span>
+        </div>
       </div>
-      <mat-icon class="chevron">{{ sectionOpen().chart ? 'expand_less' : 'expand_more' }}</mat-icon>
-    </div>
 
-    <div *ngIf="sectionOpen().chart" style="margin-top: 12px">
-      <app-chart-canvas
-        type="bar"
-        [data]="barChartData()"
-        [options]="barOptions"
-        [height]="340"
-      ></app-chart-canvas>
-    </div>
-  </mat-card>
-
-  <!-- Sticky Save Pill above Bottom Nav -->
-  <div class="mobile-save-bar" *ngIf="dirty() && ws.canEdit()">
-    <span>Ada perubahan belum disimpan</span>
-    <button mat-flat-button color="primary" (click)="savePeriod()" [disabled]="saving()">
-      <mat-icon>save</mat-icon>
-      {{ saving() ? 'Menyimpan...' : 'Simpan' }}
-    </button>
-  </div>
+      <div style="margin-top: 10px">
+        <app-chart-canvas
+          type="bar"
+          [data]="barChartData()"
+          [options]="barOptions"
+          [height]="320"
+        ></app-chart-canvas>
+      </div>
+    </mat-card>
+  </ng-container>
 </div>

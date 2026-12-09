@@ -26,6 +26,10 @@ import {
   createDefaultWallets,
 } from '../data/default-seed';
 import { UserProfile, Workspace } from '../models/moma.models';
+import {
+  DEFAULT_PAYDAY_TARGET_DAY,
+  resolveCycleForDate,
+} from '../utils/budget-calculator';
 import { FirebaseService } from './firebase.service';
 
 @Injectable({ providedIn: 'root' })
@@ -40,6 +44,7 @@ export class AuthService {
   readonly isAuthenticated = computed(() => Boolean(this.firebaseUser()));
 
   private profileUnsub: (() => void) | null = null;
+  private ensureWorkspaceInFlight: Map<string, Promise<void>> = new Map();
 
   constructor() {
     if (!this.fb.isConfigured) {
@@ -112,7 +117,18 @@ export class AuthService {
     await this.router.navigate(['/login']);
   }
 
-  private async ensureUserAndDefaultWorkspace(user: User, overrideName?: string): Promise<void> {
+  private ensureUserAndDefaultWorkspace(user: User, overrideName?: string): Promise<void> {
+    const existing = this.ensureWorkspaceInFlight.get(user.uid);
+    if (existing) return existing;
+
+    const promise = this.runEnsureUserAndDefaultWorkspace(user, overrideName).finally(() => {
+      this.ensureWorkspaceInFlight.delete(user.uid);
+    });
+    this.ensureWorkspaceInFlight.set(user.uid, promise);
+    return promise;
+  }
+
+  private async runEnsureUserAndDefaultWorkspace(user: User, overrideName?: string): Promise<void> {
     const userRef = doc(this.fb.db, 'users', user.uid);
     const userSnap = await getDoc(userRef);
 
@@ -148,6 +164,7 @@ export class AuthService {
         },
       },
       currency: 'IDR',
+      paydayTargetDay: DEFAULT_PAYDAY_TARGET_DAY,
       createdAt: now,
     };
 
@@ -184,12 +201,16 @@ export class AuthService {
     const template = createDefaultBudgetTemplate();
     batch.set(doc(this.fb.db, `workspaces/${wsId}/budgetTemplates`, 'default'), template);
 
-    const today = new Date();
+    const cycle = resolveCycleForDate(
+      new Date(),
+      DEFAULT_PAYDAY_TARGET_DAY
+    );
     const period = createBudgetPeriodFromTemplate(
-      today.getFullYear(),
-      today.getMonth() + 1,
+      cycle.year,
+      cycle.month,
       template,
-      uid
+      uid,
+      cycle.start.getTime()
     );
     batch.set(doc(this.fb.db, `workspaces/${wsId}/budgetPeriods`, period.id), period);
 
