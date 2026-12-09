@@ -143,7 +143,7 @@
       <span class="sum-lbl">Keluar</span>
       <strong class="mono-num">-{{ totalFilteredExpense() | rupiah }}</strong>
     </div>
-    <span class="sum-count mono-num">{{ filteredTransactions().length }} data</span>
+    <span class="sum-count mono-num">{{ filteredTransactions().length }}</span>
   </div>
 
   <div *ngIf="groupedByDate().length === 0" class="section-card empty-state">
