@@ -28,6 +28,7 @@ import { ChartCanvasComponent } from './components/chart-canvas.component';
 import { ConfirmDialogComponent } from './components/confirm-dialog.component';
 import { CreateWorkspaceDialogComponent } from './components/create-workspace-dialog.component';
 import { DateRangeDialogComponent } from './components/date-range-dialog.component';
+import { InvestmentDialogComponent } from './components/investment-dialog.component';
 import { InviteMemberDialogComponent } from './components/invite-member-dialog.component';
 import { PaydaySetupDialogComponent } from './components/payday-setup-dialog.component';
 import { TransactionDialogComponent } from './components/transaction-dialog.component';
@@ -67,6 +68,7 @@ const MATERIAL_MODULES = [
     ConfirmDialogComponent,
     CreateWorkspaceDialogComponent,
     DateRangeDialogComponent,
+    InvestmentDialogComponent,
     InviteMemberDialogComponent,
     TransactionDialogComponent,
     PaydaySetupDialogComponent,
@@ -84,6 +86,7 @@ const MATERIAL_MODULES = [
     ConfirmDialogComponent,
     CreateWorkspaceDialogComponent,
     DateRangeDialogComponent,
+    InvestmentDialogComponent,
     InviteMemberDialogComponent,
     TransactionDialogComponent,
     PaydaySetupDialogComponent,

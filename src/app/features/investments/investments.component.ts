@@ -1,0 +1,107 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { ChartConfiguration } from 'chart.js';
+import {
+  ComputedInvestmentAsset,
+  InvestmentCategory,
+} from '../../core/models/moma.models';
+import { InvestmentService } from '../../core/services/investment.service';
+import { WorkspaceService } from '../../core/services/workspace.service';
+import { INVESTMENT_CATEGORY_META } from '../../core/utils/budget-calculator';
+import {
+  InvestmentDialogComponent,
+  InvestmentDialogMode,
+} from '../../shared/components/investment-dialog.component';
+import { ConfirmService } from '../../shared/services/confirm.service';
+import { ToastService } from '../../shared/services/toast.service';
+
+@Component({
+  selector: 'app-investments',
+  standalone: false,
+  templateUrl: './investments.component.html',
+  styleUrls: ['./investments.component.scss'],
+})
+export class InvestmentsComponent {
+  readonly ws = inject(WorkspaceService);
+  readonly invService = inject(InvestmentService);
+  private readonly dialog = inject(MatDialog);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toast = inject(ToastService);
+
+  readonly filterCategory = signal<'all' | InvestmentCategory>('all');
+  readonly activeTab = signal<'list' | 'allocation'>('list');
+
+  readonly categoryFilters: Array<{ key: 'all' | InvestmentCategory; label: string }> = [
+    { key: 'all', label: 'Semua' },
+    { key: 'stock', label: 'Saham' },
+    { key: 'gold', label: 'Emas' },
+    { key: 'property', label: 'Tanah/Properti' },
+    { key: 'mutual_fund', label: 'Reksadana' },
+    { key: 'deposit', label: 'Deposito/SBN' },
+    { key: 'crypto', label: 'Kripto' },
+    { key: 'other', label: 'Lainnya' },
+  ];
+
+  readonly summary = this.invService.summary;
+
+  readonly filteredAssets = computed(() => {
+    const cat = this.filterCategory();
+    const list = this.summary().assets;
+    return cat === 'all' ? list : list.filter((a) => a.category === cat);
+  });
+
+  readonly syncStatusLabel = computed(() => {
+    const feed = this.invService.marketPrices();
+    if (!feed?.updatedAt) return '';
+    const dt = new Date(feed.updatedAt);
+    const time = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const session = feed.sessionLabel ? `${feed.sessionLabel} · ` : '';
+    return `Update ${session}${time}`;
+  });
+
+  readonly allocationChartData = computed<ChartConfiguration['data']>(() => {
+    const cats = this.summary().byCategory;
+    return {
+      labels: cats.map((c) => c.label),
+      datasets: [
+        {
+          data: cats.map((c) => c.currentValue),
+          backgroundColor: cats.map((c) => c.color),
+          borderColor: '#ffffff',
+          borderWidth: 2,
+        },
+      ],
+    };
+  });
+
+  categoryLabel(cat: InvestmentCategory): string {
+    return INVESTMENT_CATEGORY_META[cat]?.label ?? 'Lainnya';
+  }
+
+  openDialog(mode: InvestmentDialogMode, asset?: ComputedInvestmentAsset): void {
+    this.dialog.open(InvestmentDialogComponent, {
+      width: '440px',
+      maxWidth: '95vw',
+      panelClass: 'moma-rounded-dialog',
+      data: { mode, asset },
+    });
+  }
+
+  async deleteAsset(asset: ComputedInvestmentAsset): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: 'Hapus Aset Investasi?',
+      message: `Aset "${asset.name}" akan dihapus dari portofolio. Saldo dompet tidak berubah.`,
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+      warn: true,
+    });
+    if (!ok) return;
+
+    try {
+      await this.invService.deleteAsset(asset.id);
+      this.toast.success(`Aset "${asset.name}" dihapus`);
+    } catch (err: unknown) {
+      this.toast.error(err instanceof Error ? err.message : 'Gagal menghapus aset');
+    }
+  }
+}

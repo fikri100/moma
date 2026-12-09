@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { ChartConfiguration } from 'chart.js';
 import { Transaction } from '../../core/models/moma.models';
 import { BudgetService } from '../../core/services/budget.service';
+import { InvestmentService } from '../../core/services/investment.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { WalletService } from '../../core/services/wallet.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
@@ -19,6 +20,7 @@ export class DashboardComponent {
   readonly ws = inject(WorkspaceService);
   readonly budget = inject(BudgetService);
   readonly walletService = inject(WalletService);
+  readonly invService = inject(InvestmentService);
   readonly txService = inject(TransactionService);
   private readonly txModal = inject(TransactionModalService);
   private readonly router = inject(Router);

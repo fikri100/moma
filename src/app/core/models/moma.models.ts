@@ -1,5 +1,13 @@
 export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
 export type WalletCategory = 'cash' | 'bank' | 'ewallet' | 'card';
+export type InvestmentCategory =
+  | 'stock'
+  | 'gold'
+  | 'property'
+  | 'mutual_fund'
+  | 'deposit'
+  | 'crypto'
+  | 'other';
 export type TransactionType = 'expense' | 'income' | 'transfer' | 'adjustment';
 export type VariableGroupKey = 'household_transport' | 'lifestyle_social' | 'savings_investment';
 export type TrackingStatus = 'Aman' | 'Overbudget' | 'Belum Terpakai' | '-';
@@ -202,4 +210,67 @@ export interface AnnualGroupRow {
   monthlyAmounts: number[];
   annualTotal: number;
   activeMonthAverage: number;
+}
+
+export interface InvestmentAsset {
+  id: string;
+  name: string;
+  category: InvestmentCategory;
+  institution?: string;
+  tickerCode?: string;
+  autoSyncPrice?: boolean;
+  quantity?: number;
+  unitLabel?: string;
+  investedAmount: number;
+  currentValue: number;
+  notes?: string;
+  icon: string;
+  color: string;
+  createdAt: number;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface MarketPriceEntry {
+  price: number;
+  currency: 'IDR';
+  source: string;
+  label?: string;
+  changePct?: number;
+  updatedAt: number;
+}
+
+export interface MarketPricesDoc {
+  updatedAt: number;
+  sessionLabel?: string;
+  prices: Record<string, MarketPriceEntry>;
+}
+
+export interface ComputedInvestmentAsset extends InvestmentAsset {
+  effectiveValue: number;
+  profitLoss: number;
+  profitLossPct: number;
+  portfolioSharePct: number;
+  liveUnitPrice?: number;
+  isLiveSynced: boolean;
+}
+
+export interface PortfolioCategoryBreakdown {
+  category: InvestmentCategory;
+  label: string;
+  color: string;
+  invested: number;
+  currentValue: number;
+  sharePct: number;
+}
+
+export interface PortfolioSummary {
+  assets: ComputedInvestmentAsset[];
+  totalInvested: number;
+  totalCurrentValue: number;
+  totalProfitLoss: number;
+  totalProfitLossPct: number;
+  cashBalance: number;
+  netWorth: number;
+  byCategory: PortfolioCategoryBreakdown[];
 }

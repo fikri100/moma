@@ -3,9 +3,15 @@ import {
   AnnualRecapRow,
   BudgetCalculationSummary,
   BudgetPeriod,
+  ComputedInvestmentAsset,
   ComputedVariableItem,
   GroupProportionSummary,
   IdealHealthStatus,
+  InvestmentAsset,
+  InvestmentCategory,
+  MarketPricesDoc,
+  PortfolioCategoryBreakdown,
+  PortfolioSummary,
   TrackingRow,
   TrackingStatus,
   Transaction,
@@ -490,5 +496,99 @@ export function calculateAnnualRecap(
     monthlyTotals,
     annualGrandTotal: monthlyTotals.reduce((a, b) => a + b, 0),
     activeAverage: activeAvg(monthlyTotals),
+  };
+}
+
+export const INVESTMENT_CATEGORY_META: Record<
+  InvestmentCategory,
+  { label: string; icon: string; color: string; defaultUnit?: string }
+> = {
+  stock: { label: 'Saham', icon: 'candlestick_chart', color: '#2563eb', defaultUnit: 'lot' },
+  gold: { label: 'Emas', icon: 'workspace_premium', color: '#d97706', defaultUnit: 'gram' },
+  property: { label: 'Tanah & Properti', icon: 'landscape', color: '#16a34a' },
+  mutual_fund: { label: 'Reksadana / Obligasi', icon: 'pie_chart', color: '#0d9488', defaultUnit: 'unit' },
+  deposit: { label: 'Deposito / SBN', icon: 'savings', color: '#4e67eb' },
+  crypto: { label: 'Kripto', icon: 'currency_bitcoin', color: '#9333ea', defaultUnit: 'unit' },
+  other: { label: 'Lainnya', icon: 'account_balance', color: '#57534e' },
+};
+
+export function computeAssetValuation(
+  asset: InvestmentAsset,
+  marketDoc?: MarketPricesDoc | null
+): Omit<ComputedInvestmentAsset, 'portfolioSharePct'> {
+  const investedAmount = Math.max(0, Number(asset.investedAmount) || 0);
+  let effectiveValue = Math.max(0, Number(asset.currentValue) || 0);
+  let liveUnitPrice: number | undefined;
+  let isLiveSynced = false;
+
+  const ticker = asset.tickerCode?.trim();
+  const qty = Number(asset.quantity) || 0;
+  if (asset.autoSyncPrice && ticker && qty > 0 && marketDoc?.prices?.[ticker]) {
+    const entry = marketDoc.prices[ticker];
+    const unitPrice = Number(entry.price) || 0;
+    if (unitPrice > 0) {
+      const multiplier = (asset.unitLabel || '').toLowerCase() === 'lot' ? 100 : 1;
+      effectiveValue = Math.round(qty * multiplier * unitPrice);
+      liveUnitPrice = unitPrice;
+      isLiveSynced = true;
+    }
+  }
+
+  const profitLoss = effectiveValue - investedAmount;
+  const profitLossPct = investedAmount > 0 ? (profitLoss / investedAmount) * 100 : 0;
+
+  return {
+    ...asset,
+    investedAmount,
+    effectiveValue,
+    profitLoss,
+    profitLossPct,
+    liveUnitPrice,
+    isLiveSynced,
+  };
+}
+
+export function calculatePortfolioSummary(
+  assets: InvestmentAsset[],
+  cashBalance: number,
+  marketDoc?: MarketPricesDoc | null
+): PortfolioSummary {
+  const valued = assets.map((a) => computeAssetValuation(a, marketDoc));
+  const totalInvested = valued.reduce((s, a) => s + a.investedAmount, 0);
+  const totalCurrentValue = valued.reduce((s, a) => s + a.effectiveValue, 0);
+  const totalProfitLoss = totalCurrentValue - totalInvested;
+  const totalProfitLossPct = totalInvested > 0 ? (totalProfitLoss / totalInvested) * 100 : 0;
+
+  const computedAssets: ComputedInvestmentAsset[] = valued.map((a) => ({
+    ...a,
+    portfolioSharePct: totalCurrentValue > 0 ? (a.effectiveValue / totalCurrentValue) * 100 : 0,
+  }));
+
+  const categories = Object.keys(INVESTMENT_CATEGORY_META) as InvestmentCategory[];
+  const byCategory: PortfolioCategoryBreakdown[] = categories
+    .map((cat) => {
+      const matching = computedAssets.filter((a) => a.category === cat);
+      const invested = matching.reduce((s, a) => s + a.investedAmount, 0);
+      const currentValue = matching.reduce((s, a) => s + a.effectiveValue, 0);
+      return {
+        category: cat,
+        label: INVESTMENT_CATEGORY_META[cat].label,
+        color: INVESTMENT_CATEGORY_META[cat].color,
+        invested,
+        currentValue,
+        sharePct: totalCurrentValue > 0 ? (currentValue / totalCurrentValue) * 100 : 0,
+      };
+    })
+    .filter((b) => b.currentValue > 0 || b.invested > 0);
+
+  return {
+    assets: computedAssets,
+    totalInvested,
+    totalCurrentValue,
+    totalProfitLoss,
+    totalProfitLossPct,
+    cashBalance,
+    netWorth: cashBalance + totalCurrentValue,
+    byCategory,
   };
 }

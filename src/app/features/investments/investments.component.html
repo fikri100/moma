@@ -1,0 +1,209 @@
+<div class="page-container">
+  <!-- Hero Card Portofolio & Net Worth -->
+  <mat-card class="section-card inv-hero-card">
+    <div class="ih-top">
+      <div>
+        <div class="ih-label">TOTAL NILAI INVESTASI</div>
+        <div class="ih-total mono-num">{{ summary().totalCurrentValue | rupiah }}</div>
+        <div class="ih-sync" *ngIf="syncStatusLabel()">
+          <span class="sync-dot"></span>
+          <span>{{ syncStatusLabel() }}</span>
+        </div>
+      </div>
+      <span
+        class="status-badge mono-num"
+        [class.healthy]="summary().totalProfitLoss >= 0"
+        [class.danger]="summary().totalProfitLoss < 0"
+      >
+        {{ summary().totalProfitLoss >= 0 ? '+' : '' }}{{ summary().totalProfitLossPct | number: '1.1-1' }}%
+      </span>
+    </div>
+
+    <div class="ih-metrics">
+      <div class="ih-metric">
+        <span class="ih-m-lbl">Modal</span>
+        <strong class="ih-m-val mono-num">{{ summary().totalInvested | rupiah }}</strong>
+      </div>
+      <div class="ih-metric">
+        <span class="ih-m-lbl">Kas Dompet</span>
+        <strong class="ih-m-val mono-num">{{ summary().cashBalance | rupiah }}</strong>
+      </div>
+      <div class="ih-metric">
+        <span class="ih-m-lbl">Net Worth</span>
+        <strong class="ih-m-val mono-num text-positive">{{ summary().netWorth | rupiah }}</strong>
+      </div>
+    </div>
+  </mat-card>
+
+  <!-- Filter Kategori -->
+  <div class="pill-chip-row" style="margin-bottom: 12px">
+    <button
+      type="button"
+      class="pill-chip"
+      *ngFor="let c of categoryFilters"
+      [class.active]="filterCategory() === c.key"
+      (click)="filterCategory.set(c.key)"
+    >
+      {{ c.label }}
+    </button>
+  </div>
+
+  <!-- Tab Switch -->
+  <div class="tab-wrap">
+    <div class="segmented-bar">
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="activeTab() === 'list'"
+        (click)="activeTab.set('list')"
+      >
+        Daftar Aset ({{ filteredAssets().length }})
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
+        [class.active]="activeTab() === 'allocation'"
+        (click)="activeTab.set('allocation')"
+      >
+        Komposisi
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB: DAFTAR ASET -->
+  <mat-card class="section-card" *ngIf="activeTab() === 'list'">
+    <div class="section-head">
+      <h2>Portofolio Aset</h2>
+      <button
+        mat-flat-button
+        color="primary"
+        class="add-asset-btn"
+        *ngIf="ws.canEdit()"
+        (click)="openDialog('add')"
+      >
+        <mat-icon>add</mat-icon>
+        Tambah
+      </button>
+    </div>
+
+    <div class="empty-state" *ngIf="filteredAssets().length === 0">
+      <div class="empty-squircle">
+        <mat-icon>trending_up</mat-icon>
+      </div>
+      <div class="empty-title">Belum Ada Aset</div>
+      <div class="empty-sub">
+        Catat kepemilikan saham, emas, tanah, reksadana, atau deposito di sini.
+      </div>
+    </div>
+
+    <div class="asset-list" *ngIf="filteredAssets().length > 0">
+      <div class="asset-row" *ngFor="let a of filteredAssets()">
+        <div class="asset-squircle" [style.background]="a.color + '1a'" [style.color]="a.color">
+          <mat-icon>{{ a.icon }}</mat-icon>
+        </div>
+
+        <div class="asset-mid">
+          <div class="asset-top">
+            <div class="asset-title-wrap">
+              <strong class="asset-name">{{ a.name }}</strong>
+              <span class="live-pill" *ngIf="a.isLiveSynced">AUTO</span>
+            </div>
+            <strong class="asset-val mono-num">{{ a.effectiveValue | rupiah }}</strong>
+          </div>
+
+          <div class="asset-sub-row">
+            <span class="asset-sub">
+              {{ categoryLabel(a.category) }}
+              <ng-container *ngIf="a.quantity"> · {{ a.quantity }} {{ a.unitLabel || 'unit' }}</ng-container>
+              <ng-container *ngIf="a.institution"> · {{ a.institution }}</ng-container>
+            </span>
+            <span
+              class="asset-pl mono-num"
+              [class.pos]="a.profitLoss >= 0"
+              [class.neg]="a.profitLoss < 0"
+            >
+              {{ a.profitLoss >= 0 ? '+' : '' }}{{ a.profitLoss | rupiah }}
+            </span>
+          </div>
+
+          <div class="asset-bar-track">
+            <div
+              class="asset-bar-fill"
+              [style.background]="a.color"
+              [style.width.%]="a.portfolioSharePct"
+            ></div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          mat-icon-button
+          class="asset-more-btn"
+          *ngIf="ws.canEdit()"
+          [matMenuTriggerFor]="assetMenu"
+          aria-label="Aksi Aset"
+        >
+          <mat-icon>more_vert</mat-icon>
+        </button>
+
+        <mat-menu #assetMenu="matMenu" class="user-popover-menu" xPosition="before">
+          <button mat-menu-item class="user-menu-btn" (click)="openDialog('edit', a)">
+            <span class="user-menu-row">
+              <span class="user-menu-icon"><mat-icon>edit</mat-icon></span>
+              <span class="user-menu-label">Edit / Update Nilai</span>
+            </span>
+          </button>
+          <button mat-menu-item class="user-menu-btn" (click)="openDialog('topup', a)">
+            <span class="user-menu-row">
+              <span class="user-menu-icon"><mat-icon>add_circle_outline</mat-icon></span>
+              <span class="user-menu-label">Top-Up Modal</span>
+            </span>
+          </button>
+          <button mat-menu-item class="user-menu-btn" (click)="openDialog('liquidate', a)">
+            <span class="user-menu-row">
+              <span class="user-menu-icon"><mat-icon>south_west</mat-icon></span>
+              <span class="user-menu-label">Cairkan ke Dompet</span>
+            </span>
+          </button>
+          <mat-divider class="user-menu-divider"></mat-divider>
+          <button mat-menu-item class="user-menu-btn danger" (click)="deleteAsset(a)">
+            <span class="user-menu-row">
+              <span class="user-menu-icon danger"><mat-icon>delete_outline</mat-icon></span>
+              <span class="user-menu-label">Hapus</span>
+            </span>
+          </button>
+        </mat-menu>
+      </div>
+    </div>
+  </mat-card>
+
+  <!-- TAB: KOMPOSISI -->
+  <mat-card class="section-card" *ngIf="activeTab() === 'allocation'">
+    <h2 style="margin: 0 0 12px; font-size: 1rem; font-weight: 800">Komposisi Aset</h2>
+
+    <div class="empty-state" *ngIf="summary().byCategory.length === 0">
+      <div class="empty-sub">Belum ada data untuk ditampilkan.</div>
+    </div>
+
+    <ng-container *ngIf="summary().byCategory.length > 0">
+      <app-chart-canvas
+        type="doughnut"
+        [data]="allocationChartData()"
+        [height]="220"
+      ></app-chart-canvas>
+
+      <div class="cat-breakdown">
+        <div class="cat-row" *ngFor="let c of summary().byCategory">
+          <div class="cat-left">
+            <span class="cat-dot" [style.background]="c.color"></span>
+            <span class="cat-name">{{ c.label }}</span>
+          </div>
+          <div class="cat-right mono-num">
+            <strong>{{ c.currentValue | rupiah }}</strong>
+            <span>{{ c.sharePct | number: '1.1-1' }}%</span>
+          </div>
+        </div>
+      </div>
+    </ng-container>
+  </mat-card>
+</div>

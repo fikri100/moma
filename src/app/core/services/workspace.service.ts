@@ -349,6 +349,7 @@ export class WorkspaceService {
       'budgetPeriods',
       'budgetTemplates',
       'wallets',
+      'investments',
       'invites',
     ];
     for (const sub of subcollections) {

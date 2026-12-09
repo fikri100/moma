@@ -11,6 +11,7 @@ import { AnnualRecapComponent } from './features/annual/annual-recap.component';
 import { LoginComponent } from './features/auth/login.component';
 import { BudgetSimulationComponent } from './features/budget/budget-simulation.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
+import { InvestmentsComponent } from './features/investments/investments.component';
 import { PaydaySettingsComponent } from './features/payday/payday-settings.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { TrackingComponent } from './features/tracking/tracking.component';
@@ -33,6 +34,7 @@ registerLocaleData(localeId);
     AnnualRecapComponent,
     SettingsComponent,
     WalletsComponent,
+    InvestmentsComponent,
     PaydaySettingsComponent,
   ],
   imports: [BrowserModule, SharedModule, AppRoutingModule],

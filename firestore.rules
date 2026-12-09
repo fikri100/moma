@@ -117,6 +117,18 @@ service cloud.firestore {
             && request.resource.data.status == 'accepted'
           );
       }
+
+      // Investments / Assets
+      match /investments/{assetId} {
+        allow read: if isMember(wsId);
+        allow create, update, delete: if canEdit(wsId);
+      }
+    }
+
+    // Global read-only market prices synced by GitHub Actions
+    match /marketPrices/{docId} {
+      allow read: if isSignedIn();
+      allow write: if false;
     }
   }
 }

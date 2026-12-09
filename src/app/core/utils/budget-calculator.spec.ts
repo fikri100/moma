@@ -3,13 +3,16 @@ import {
   createBudgetPeriodFromTemplate,
   createDefaultBudgetTemplate,
 } from '../data/default-seed';
-import { Transaction } from '../models/moma.models';
+import { InvestmentAsset, MarketPricesDoc, Transaction } from '../models/moma.models';
 import {
   calculateAnnualRecap,
   calculateBudgetSummary,
   calculateMonthlyTracking,
+  calculatePortfolioSummary,
   ensureMandatorySalary,
+  formatThousandsId,
   getEffectivePaydayDate,
+  parseThousandsId,
   resolveCycleForDate,
 } from './budget-calculator';
 
@@ -223,5 +226,87 @@ describe('budget-calculator', () => {
     const annualSavings = annual.groupRows.find((g) => g.key === 'savings_investment');
     expect(annualSavings?.annualTotal).toBe(2000000);
     expect(annual.annualGrandTotal).toBe(2000000);
+  });
+
+  it('computes portfolio valuation with live market prices, manual fallback, and net worth', () => {
+    const assets: InvestmentAsset[] = [
+      {
+        id: 'inv-bbca',
+        name: 'BBCA',
+        category: 'stock',
+        tickerCode: 'BBCA.JK',
+        autoSyncPrice: true,
+        quantity: 2,
+        unitLabel: 'lot',
+        investedAmount: 1800000,
+        currentValue: 1800000,
+        icon: 'candlestick_chart',
+        color: '#2563eb',
+        createdAt: 1,
+        updatedAt: 1,
+        updatedBy: 'uid-1',
+      },
+      {
+        id: 'inv-emas',
+        name: 'Emas Antam',
+        category: 'gold',
+        tickerCode: 'GOLD_ANTAM',
+        autoSyncPrice: true,
+        quantity: 5,
+        unitLabel: 'gram',
+        investedAmount: 7000000,
+        currentValue: 7200000,
+        icon: 'workspace_premium',
+        color: '#d97706',
+        createdAt: 2,
+        updatedAt: 2,
+        updatedBy: 'uid-1',
+      },
+      {
+        id: 'inv-tanah',
+        name: 'Tanah Kavling',
+        category: 'property',
+        investedAmount: 100000000,
+        currentValue: 115000000,
+        icon: 'landscape',
+        color: '#16a34a',
+        createdAt: 3,
+        updatedAt: 3,
+        updatedBy: 'uid-1',
+      },
+    ];
+
+    const marketDoc: MarketPricesDoc = {
+      updatedAt: 10,
+      sessionLabel: 'Pagi',
+      prices: {
+        'BBCA.JK': { price: 10000, currency: 'IDR', source: 'Yahoo', updatedAt: 10 },
+        GOLD_ANTAM: { price: 1500000, currency: 'IDR', source: 'Antam', updatedAt: 10 },
+      },
+    };
+
+    const summary = calculatePortfolioSummary(assets, 5000000, marketDoc);
+    const bbca = summary.assets.find((a) => a.id === 'inv-bbca');
+    const emas = summary.assets.find((a) => a.id === 'inv-emas');
+    const tanah = summary.assets.find((a) => a.id === 'inv-tanah');
+
+    expect(bbca?.isLiveSynced).toBe(true);
+    expect(bbca?.effectiveValue).toBe(2000000); // 2 lot * 100 * 10.000
+    expect(emas?.effectiveValue).toBe(7500000); // 5 gram * 1.500.000
+    expect(tanah?.isLiveSynced).toBe(false);
+    expect(tanah?.effectiveValue).toBe(115000000);
+
+    expect(summary.totalInvested).toBe(108800000);
+    expect(summary.totalCurrentValue).toBe(124500000);
+    expect(summary.totalProfitLoss).toBe(15700000);
+    expect(summary.netWorth).toBe(129500000);
+    expect(summary.byCategory.length).toBe(3);
+  });
+
+  it('formats and parses Indonesian thousands inputs cleanly', () => {
+    expect(formatThousandsId(1500000)).toBe('1.500.000');
+    expect(formatThousandsId(0)).toBe('');
+    expect(parseThousandsId('2.750.000')).toEqual({ value: 2750000, text: '2.750.000' });
+    expect(parseThousandsId('-50.000', true)).toEqual({ value: -50000, text: '-50.000' });
   });
 });
