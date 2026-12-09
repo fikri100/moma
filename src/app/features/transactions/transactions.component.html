@@ -61,6 +61,17 @@
     >
       <mat-icon>date_range</mat-icon>
     </button>
+
+    <button
+      type="button"
+      class="action-icon-btn"
+      [disabled]="filteredTransactions().length === 0"
+      (click)="exportCsv()"
+      matTooltip="Ekspor CSV"
+      aria-label="Ekspor Transaksi ke CSV"
+    >
+      <mat-icon>download</mat-icon>
+    </button>
   </div>
 
   <!-- Active Custom Date Range Pill -->
@@ -132,19 +143,7 @@
       <span class="sum-lbl">Keluar</span>
       <strong class="mono-num">-{{ totalFilteredExpense() | rupiah }}</strong>
     </div>
-    <div class="sum-right-actions">
-      <span class="sum-count mono-num">{{ filteredTransactions().length }}</span>
-      <button
-        type="button"
-        class="csv-export-btn"
-        (click)="exportCsv()"
-        matTooltip="Ekspor CSV"
-        aria-label="Ekspor Transaksi ke CSV"
-      >
-        <mat-icon>download</mat-icon>
-        <span>CSV</span>
-      </button>
-    </div>
+    <span class="sum-count mono-num">{{ filteredTransactions().length }} data</span>
   </div>
 
   <div *ngIf="groupedByDate().length === 0" class="section-card empty-state">

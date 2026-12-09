@@ -121,7 +121,8 @@
   padding: 0 !important;
 }
 
-.date-filter-btn {
+.date-filter-btn,
+.action-icon-btn {
   width: 44px;
   height: 44px;
   border-radius: 30%;
@@ -139,6 +140,15 @@
     font-size: 20px;
     width: 20px;
     height: 20px;
+  }
+
+  &:hover:not(:disabled) {
+    background: #f5f3ef;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   &.active {
@@ -202,13 +212,13 @@
 .tx-summary-strip {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 9px 12px;
   margin-bottom: 12px;
   border-radius: 14px;
   background: #ffffff;
   border: 1px solid rgba(20, 20, 19, 0.08);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   flex-wrap: wrap;
 }
 
@@ -243,42 +253,14 @@
   background: rgba(20, 20, 19, 0.1);
 }
 
-.sum-right-actions {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .sum-count {
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #78716c;
-}
-
-.csv-export-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(20, 20, 19, 0.14);
-  background: #f8f6f2;
-  color: #141413;
-  font: inherit;
+  margin-left: auto;
   font-size: 0.7rem;
   font-weight: 700;
-  cursor: pointer;
-
-  mat-icon {
-    font-size: 14px;
-    width: 14px;
-    height: 14px;
-  }
-
-  &:hover {
-    background: #eae5dc;
-  }
+  color: #78716c;
+  background: #f5f3ef;
+  padding: 2px 8px;
+  border-radius: 999px;
 }
 
 .date-group {
