@@ -83,6 +83,17 @@
           </button>
         </mat-form-field>
 
+        <div class="forgot-row">
+          <button
+            type="button"
+            class="forgot-link-btn"
+            (click)="forgotPassword()"
+            [disabled]="loading() || !fb.isConfigured"
+          >
+            Lupa Password?
+          </button>
+        </div>
+
         <button
           mat-flat-button
           color="primary"

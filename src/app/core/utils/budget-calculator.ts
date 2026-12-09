@@ -519,6 +519,8 @@ export function computeAssetValuation(
   const investedAmount = Math.max(0, Number(asset.investedAmount) || 0);
   let effectiveValue = Math.max(0, Number(asset.currentValue) || 0);
   let liveUnitPrice: number | undefined;
+  let liveUpdatedAt: number | undefined;
+  let liveSource: string | undefined;
   let isLiveSynced = false;
 
   const ticker = asset.tickerCode?.trim();
@@ -530,6 +532,8 @@ export function computeAssetValuation(
       const multiplier = (asset.unitLabel || '').toLowerCase() === 'lot' ? 100 : 1;
       effectiveValue = Math.round(qty * multiplier * unitPrice);
       liveUnitPrice = unitPrice;
+      liveUpdatedAt = entry.updatedAt || marketDoc.updatedAt;
+      liveSource = entry.source;
       isLiveSynced = true;
     }
   }
@@ -544,6 +548,8 @@ export function computeAssetValuation(
     profitLoss,
     profitLossPct,
     liveUnitPrice,
+    liveUpdatedAt,
+    liveSource,
     isLiveSynced,
   };
 }

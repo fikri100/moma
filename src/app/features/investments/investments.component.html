@@ -5,8 +5,8 @@
       <div>
         <div class="ih-label">TOTAL NILAI INVESTASI</div>
         <div class="ih-total mono-num">{{ summary().totalCurrentValue | rupiah }}</div>
-        <div class="ih-sync" *ngIf="syncStatusLabel()">
-          <span class="sync-dot"></span>
+        <div class="ih-sync" [class.idle]="!hasSyncedFeed()">
+          <span class="sync-dot" [class.idle]="!hasSyncedFeed()"></span>
           <span>{{ syncStatusLabel() }}</span>
         </div>
       </div>
@@ -107,6 +107,9 @@
             <div class="asset-title-wrap">
               <strong class="asset-name">{{ a.name }}</strong>
               <span class="live-pill" *ngIf="a.isLiveSynced">AUTO</span>
+              <span class="wait-pill" *ngIf="a.autoSyncPrice && a.tickerCode && !a.isLiveSynced">
+                BELUM SYNC
+              </span>
             </div>
             <strong class="asset-val mono-num">{{ a.effectiveValue | rupiah }}</strong>
           </div>
@@ -124,6 +127,13 @@
             >
               {{ a.profitLoss >= 0 ? '+' : '' }}{{ a.profitLoss | rupiah }}
             </span>
+          </div>
+
+          <div class="asset-api-note mono-num" *ngIf="a.isLiveSynced && a.liveUnitPrice">
+            {{ a.tickerCode }} @ {{ a.liveUnitPrice | rupiah }}
+            <ng-container *ngIf="a.liveUpdatedAt">
+              · Tarik {{ formatAssetSyncInfo(a.liveUpdatedAt) }}
+            </ng-container>
           </div>
 
           <div class="asset-bar-track">

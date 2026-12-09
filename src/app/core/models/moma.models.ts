@@ -252,6 +252,8 @@ export interface ComputedInvestmentAsset extends InvestmentAsset {
   profitLossPct: number;
   portfolioSharePct: number;
   liveUnitPrice?: number;
+  liveUpdatedAt?: number;
+  liveSource?: string;
   isLiveSynced: boolean;
 }
 

@@ -50,14 +50,31 @@ export class InvestmentsComponent {
     return cat === 'all' ? list : list.filter((a) => a.category === cat);
   });
 
+  readonly hasSyncedFeed = computed(() => Boolean(this.invService.marketPrices()?.updatedAt));
+
   readonly syncStatusLabel = computed(() => {
     const feed = this.invService.marketPrices();
-    if (!feed?.updatedAt) return '';
+    if (!feed?.updatedAt) {
+      return 'Data API belum ditarik (pakai nilai manual)';
+    }
     const dt = new Date(feed.updatedAt);
-    const time = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    const datePart = dt.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+    const timePart = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     const session = feed.sessionLabel ? `${feed.sessionLabel} · ` : '';
-    return `Update ${session}${time}`;
+    return `Tarik API terakhir: ${session}${datePart}, ${timePart}`;
   });
+
+  formatAssetSyncInfo(epochMs?: number): string {
+    if (!epochMs) return '';
+    const dt = new Date(epochMs);
+    const datePart = dt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    const timePart = dt.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+    return `${datePart}, ${timePart}`;
+  }
 
   readonly allocationChartData = computed<ChartConfiguration['data']>(() => {
     const cats = this.summary().byCategory;

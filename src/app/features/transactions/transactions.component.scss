@@ -243,11 +243,42 @@
   background: rgba(20, 20, 19, 0.1);
 }
 
-.sum-count {
+.sum-right-actions {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sum-count {
   font-size: 0.72rem;
   font-weight: 700;
   color: #78716c;
+}
+
+.csv-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(20, 20, 19, 0.14);
+  background: #f8f6f2;
+  color: #141413;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+
+  mat-icon {
+    font-size: 14px;
+    width: 14px;
+    height: 14px;
+  }
+
+  &:hover {
+    background: #eae5dc;
+  }
 }
 
 .date-group {

@@ -30,15 +30,24 @@
   align-items: center;
   gap: 5px;
   font-size: 0.72rem;
-  color: #78716c;
+  color: #57534e;
   font-weight: 600;
   margin-top: 4px;
+
+  &.idle {
+    color: #78716c;
+  }
 
   .sync-dot {
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: #16a34a;
+    flex-shrink: 0;
+
+    &.idle {
+      background: #a8a29e;
+    }
   }
 }
 
@@ -206,6 +215,23 @@
   font-size: 0.6rem;
   font-weight: 800;
   letter-spacing: 0.04em;
+}
+
+.wait-pill {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.asset-api-note {
+  font-size: 0.68rem;
+  color: #15803d;
+  font-weight: 600;
 }
 
 .asset-val {

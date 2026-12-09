@@ -117,6 +117,9 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
                   {{ w.name }} ({{ w.currentBalance | rupiah }})
                 </mat-option>
               </mat-select>
+              <mat-hint *ngIf="isWalletBalanceInsufficient(investedAmount)" class="field-warn">
+                Saldo dompet terpilih kurang dari nominal modal (saldo akan minus).
+              </mat-hint>
             </mat-form-field>
 
             <mat-form-field
@@ -250,6 +253,9 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
                   {{ w.name }} ({{ w.currentBalance | rupiah }})
                 </mat-option>
               </mat-select>
+              <mat-hint *ngIf="isWalletBalanceInsufficient(topUpAmount)" class="field-warn">
+                Saldo dompet terpilih kurang dari nominal top-up (saldo akan minus).
+              </mat-hint>
             </mat-form-field>
 
             <mat-form-field
@@ -480,6 +486,11 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
         font-size: 0.72rem;
         font-weight: 600;
       }
+      .field-warn {
+        color: #b45309;
+        font-size: 0.72rem;
+        font-weight: 600;
+      }
     `,
   ],
 })
@@ -659,6 +670,12 @@ export class InvestmentDialogComponent {
     const parsed = parseThousandsId(raw);
     this.liquidateAmount = parsed.value ?? 0;
     this.liquidateAmountText = parsed.text;
+  }
+
+  isWalletBalanceInsufficient(amount: number): boolean {
+    if (!this.deductWallet || !this.selectedWalletId || amount <= 0) return false;
+    const w = this.wallets().find((x) => x.id === this.selectedWalletId);
+    return Boolean(w && amount > (Number(w.currentBalance) || 0));
   }
 
   private buildFundingOption() {

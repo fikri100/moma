@@ -64,6 +64,24 @@ export class LoginComponent {
     }
   }
 
+  async forgotPassword(): Promise<void> {
+    const cleanEmail = this.email.trim();
+    if (!cleanEmail) {
+      this.errorMessage.set('Masukkan alamat email terlebih dahulu untuk reset password.');
+      return;
+    }
+    this.loading.set(true);
+    this.errorMessage.set('');
+    try {
+      await this.auth.sendPasswordReset(cleanEmail);
+      this.toast.success(`Link reset password dikirim ke ${cleanEmail}. Cek inbox atau spam.`);
+    } catch (err: unknown) {
+      this.errorMessage.set(this.formatError(err));
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
   async registerEmail(): Promise<void> {
     if (!this.email || !this.password || !this.displayName.trim()) return;
     this.loading.set(true);

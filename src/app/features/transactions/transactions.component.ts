@@ -233,4 +233,57 @@ export class TransactionsComponent {
         return 'Penyesuaian';
     }
   }
+
+  exportCsv(): void {
+    const items = this.filteredTransactions();
+    if (items.length === 0) return;
+
+    const esc = (val: string | number | undefined): string => {
+      const str = String(val ?? '').replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const header = [
+      'Tanggal',
+      'Tipe',
+      'Keterangan',
+      'Pos / Sumber',
+      'Dompet Asal',
+      'Dompet Tujuan',
+      'Nominal (Rp)',
+      'Dicatat Oleh',
+    ];
+    const lines = [header.join(',')];
+
+    for (const tx of items) {
+      const dateStr = new Date(tx.date).toLocaleDateString('id-ID', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      });
+      const posOrSource =
+        tx.type === 'income' ? tx.incomeSourceName : tx.budgetItemName;
+      lines.push(
+        [
+          esc(dateStr),
+          esc(this.typeLabel(tx.type)),
+          esc(tx.description),
+          esc(posOrSource),
+          esc(tx.walletName),
+          esc(tx.toWalletName),
+          tx.amount,
+          esc(tx.createdByName),
+        ].join(',')
+      );
+    }
+
+    const suffix = this.hasDateFilter() ? 'custom' : this.budget.selectedYearMonth();
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `transaksi-moma-${suffix}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 }
