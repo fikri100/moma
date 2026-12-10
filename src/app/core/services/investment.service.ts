@@ -3,22 +3,27 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   orderBy,
   query,
   runTransaction,
+  setDoc,
   updateDoc,
 } from 'firebase/firestore';
 import {
   InvestmentAsset,
   InvestmentCategory,
   MarketPricesDoc,
+  PortfolioHistorySnapshot,
   Transaction,
   Wallet,
 } from '../models/moma.models';
 import {
   INVESTMENT_CATEGORY_META,
+  buildPortfolioSnapshotPayload,
   calculatePortfolioSummary,
+  formatLocalDateKey,
   formatYearMonth,
 } from '../utils/budget-calculator';
 import { AuthService } from './auth.service';
@@ -58,6 +63,7 @@ export class InvestmentService {
 
   readonly assets = signal<InvestmentAsset[]>([]);
   readonly marketPrices = signal<MarketPricesDoc | null>(null);
+  readonly snapshots = signal<PortfolioHistorySnapshot[]>([]);
   readonly investmentError = signal<string | null>(null);
 
   readonly summary = computed(() =>
@@ -70,16 +76,23 @@ export class InvestmentService {
 
   private assetsUnsub: (() => void) | null = null;
   private marketUnsub: (() => void) | null = null;
+  private snapshotsUnsub: (() => void) | null = null;
+  private snapshotsReadyWsId: string | null = null;
+  private lastSavedSignatureByWs = new Map<string, string>();
 
   constructor() {
     effect(() => {
       const wsId = this.ws.activeWorkspaceId();
       this.assetsUnsub?.();
       this.assetsUnsub = null;
+      this.snapshotsUnsub?.();
+      this.snapshotsUnsub = null;
+      this.snapshotsReadyWsId = null;
       this.investmentError.set(null);
 
       if (!wsId || !this.fb.isConfigured) {
         this.assets.set([]);
+        this.snapshots.set([]);
         return;
       }
 
@@ -97,6 +110,67 @@ export class InvestmentService {
           this.investmentError.set(err.message);
         }
       );
+
+      const snapQ = query(
+        collection(this.fb.db, `workspaces/${wsId}/investmentSnapshots`),
+        orderBy('dateKey', 'asc'),
+        limit(90)
+      );
+      this.snapshotsUnsub = onSnapshot(
+        snapQ,
+        (snap) => {
+          this.snapshotsReadyWsId = wsId;
+          this.snapshots.set(
+            snap.docs.map((d) => ({ ...(d.data() as PortfolioHistorySnapshot), dateKey: d.id }))
+          );
+        },
+        () => {
+          this.snapshotsReadyWsId = wsId;
+          this.snapshots.set([]);
+        }
+      );
+    });
+
+    effect(() => {
+      const wsId = this.ws.activeWorkspaceId();
+      const canEdit = this.ws.canEdit();
+      const summary = this.summary();
+      const existingSnaps = this.snapshots();
+      if (
+        !wsId ||
+        !canEdit ||
+        !this.fb.isConfigured ||
+        this.snapshotsReadyWsId !== wsId ||
+        summary.assets.length === 0
+      ) {
+        return;
+      }
+
+      const now = Date.now();
+      const dateKey = formatLocalDateKey(now);
+      const payload = buildPortfolioSnapshotPayload(summary, dateKey, now);
+      const sig = `${dateKey}|${payload.totalInvested}|${payload.totalCurrentValue}|${Object.keys(
+        payload.byCategory ?? {}
+      ).length}`;
+      const existingToday = existingSnaps.find((s) => s.dateKey === dateKey);
+      const existingSig = existingToday
+        ? `${existingToday.dateKey}|${existingToday.totalInvested}|${existingToday.totalCurrentValue}|${Object.keys(
+            existingToday.byCategory ?? {}
+          ).length}`
+        : null;
+
+      if (sig === existingSig || this.lastSavedSignatureByWs.get(wsId) === sig) {
+        return;
+      }
+
+      this.lastSavedSignatureByWs.set(wsId, sig);
+      void setDoc(
+        doc(this.fb.db, `workspaces/${wsId}/investmentSnapshots`, dateKey),
+        payload,
+        { merge: true }
+      ).catch(() => {
+        // Ignore transient write errors when offline or rules are deploying
+      });
     });
 
     effect(() => {

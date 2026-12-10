@@ -3,8 +3,15 @@ import {
   createBudgetPeriodFromTemplate,
   createDefaultBudgetTemplate,
 } from '../data/default-seed';
-import { InvestmentAsset, MarketPricesDoc, Transaction } from '../models/moma.models';
 import {
+  InvestmentAsset,
+  MarketPricesDoc,
+  PortfolioHistorySnapshot,
+  Transaction,
+} from '../models/moma.models';
+import {
+  buildPortfolioSnapshotPayload,
+  buildProfitLossTrendPoints,
   calculateAnnualRecap,
   calculateBudgetSummary,
   calculateMonthlyTracking,
@@ -308,5 +315,78 @@ describe('budget-calculator', () => {
     expect(formatThousandsId(0)).toBe('');
     expect(parseThousandsId('2.750.000')).toEqual({ value: 2750000, text: '2.750.000' });
     expect(parseThousandsId('-50.000', true)).toEqual({ value: -50000, text: '-50.000' });
+  });
+
+  it('builds profit/loss trend points from snapshots, live summary, and category filter', () => {
+    const assets: InvestmentAsset[] = [
+      {
+        id: 'inv-1',
+        name: 'BBCA',
+        category: 'stock',
+        investedAmount: 5000000,
+        currentValue: 5600000,
+        icon: 'candlestick_chart',
+        color: '#2563eb',
+        createdAt: Date.UTC(2026, 11, 10),
+        updatedAt: Date.UTC(2026, 11, 10),
+        updatedBy: 'uid-1',
+      },
+      {
+        id: 'inv-2',
+        name: 'Antam',
+        category: 'gold',
+        investedAmount: 2000000,
+        currentValue: 1850000,
+        icon: 'workspace_premium',
+        color: '#d97706',
+        createdAt: Date.UTC(2026, 11, 10),
+        updatedAt: Date.UTC(2026, 11, 10),
+        updatedBy: 'uid-1',
+      },
+    ];
+    const summary = calculatePortfolioSummary(assets, 0, null);
+    const todaySnap = buildPortfolioSnapshotPayload(summary, '2026-12-10', Date.UTC(2026, 11, 10));
+    expect(todaySnap.profitLoss).toBe(450000);
+    expect(todaySnap.byCategory?.['gold']?.profitLoss).toBe(-150000);
+
+    // Day-1 single snapshot prepends baseline point at Rp 0
+    const day1 = buildProfitLossTrendPoints([], summary, 'all', '2026-12-10');
+    expect(day1.length).toBe(2);
+    expect(day1[0].profitLoss).toBe(0);
+    expect(day1[1].profitLoss).toBe(450000);
+
+    // Multi-day snapshots sort ascending and filter by category
+    const history: PortfolioHistorySnapshot[] = [
+      {
+        dateKey: '2026-12-08',
+        timestamp: Date.UTC(2026, 11, 8),
+        totalInvested: 7000000,
+        totalCurrentValue: 6900000,
+        profitLoss: -100000,
+        profitLossPct: -1.43,
+        byCategory: {
+          stock: { invested: 5000000, currentValue: 4950000, profitLoss: -50000 },
+          gold: { invested: 2000000, currentValue: 1950000, profitLoss: -50000 },
+        },
+      },
+      {
+        dateKey: '2026-12-09',
+        timestamp: Date.UTC(2026, 11, 9),
+        totalInvested: 7000000,
+        totalCurrentValue: 7200000,
+        profitLoss: 200000,
+        profitLossPct: 2.86,
+        byCategory: {
+          stock: { invested: 5000000, currentValue: 5300000, profitLoss: 300000 },
+          gold: { invested: 2000000, currentValue: 1900000, profitLoss: -100000 },
+        },
+      },
+    ];
+
+    const multiAll = buildProfitLossTrendPoints(history, summary, 'all', '2026-12-10');
+    expect(multiAll.map((p) => p.profitLoss)).toEqual([-100000, 200000, 450000]);
+
+    const multiGold = buildProfitLossTrendPoints(history, summary, 'gold', '2026-12-10');
+    expect(multiGold.map((p) => p.profitLoss)).toEqual([-50000, -100000, -150000]);
   });
 });

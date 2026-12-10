@@ -123,6 +123,12 @@ service cloud.firestore {
         allow read: if isMember(wsId);
         allow create, update, delete: if canEdit(wsId);
       }
+
+      // Daily investment portfolio snapshots for P/L trend chart
+      match /investmentSnapshots/{dateKey} {
+        allow read: if isMember(wsId);
+        allow create, update: if canEdit(wsId);
+      }
     }
 
     // Global read-only market prices synced by GitHub Actions

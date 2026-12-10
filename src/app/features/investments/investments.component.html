@@ -25,6 +25,16 @@
         <strong class="ih-m-val mono-num">{{ summary().totalInvested | rupiah }}</strong>
       </div>
       <div class="ih-metric">
+        <span class="ih-m-lbl">{{ summary().totalProfitLoss >= 0 ? 'Keuntungan' : 'Kerugian' }}</span>
+        <strong
+          class="ih-m-val mono-num"
+          [class.text-positive]="summary().totalProfitLoss >= 0"
+          [class.text-negative]="summary().totalProfitLoss < 0"
+        >
+          {{ summary().totalProfitLoss >= 0 ? '+' : '' }}{{ summary().totalProfitLoss | rupiah }}
+        </strong>
+      </div>
+      <div class="ih-metric">
         <span class="ih-m-lbl">Kas Dompet</span>
         <strong class="ih-m-val mono-num">{{ summary().cashBalance | rupiah }}</strong>
       </div>
@@ -106,10 +116,6 @@
           <div class="asset-top">
             <div class="asset-title-wrap">
               <strong class="asset-name">{{ a.name }}</strong>
-              <span class="live-pill" *ngIf="a.isLiveSynced">AUTO</span>
-              <span class="wait-pill" *ngIf="a.autoSyncPrice && a.tickerCode && !a.isLiveSynced">
-                BELUM SYNC
-              </span>
             </div>
             <strong class="asset-val mono-num">{{ a.effectiveValue | rupiah }}</strong>
           </div>
@@ -127,13 +133,6 @@
             >
               {{ a.profitLoss >= 0 ? '+' : '' }}{{ a.profitLoss | rupiah }}
             </span>
-          </div>
-
-          <div class="asset-api-note mono-num" *ngIf="a.isLiveSynced && a.liveUnitPrice">
-            {{ a.tickerCode }} @ {{ a.liveUnitPrice | rupiah }}
-            <ng-container *ngIf="a.liveUpdatedAt">
-              · Tarik {{ formatAssetSyncInfo(a.liveUpdatedAt) }}
-            </ng-container>
           </div>
 
           <div class="asset-bar-track">
@@ -188,32 +187,95 @@
   </mat-card>
 
   <!-- TAB: KOMPOSISI -->
-  <mat-card class="section-card" *ngIf="activeTab() === 'allocation'">
-    <h2 style="margin: 0 0 12px; font-size: 1rem; font-weight: 800">Komposisi Aset</h2>
-
-    <div class="empty-state" *ngIf="summary().byCategory.length === 0">
-      <div class="empty-sub">Belum ada data untuk ditampilkan.</div>
-    </div>
-
-    <ng-container *ngIf="summary().byCategory.length > 0">
-      <app-chart-canvas
-        type="doughnut"
-        [data]="allocationChartData()"
-        [height]="220"
-      ></app-chart-canvas>
-
-      <div class="cat-breakdown">
-        <div class="cat-row" *ngFor="let c of summary().byCategory">
-          <div class="cat-left">
-            <span class="cat-dot" [style.background]="c.color"></span>
-            <span class="cat-name">{{ c.label }}</span>
-          </div>
-          <div class="cat-right mono-num">
-            <strong>{{ c.currentValue | rupiah }}</strong>
-            <span>{{ c.sharePct | number: '1.1-1' }}%</span>
-          </div>
+  <ng-container *ngIf="activeTab() === 'allocation'">
+    <mat-card class="section-card pl-trend-card">
+      <button
+        type="button"
+        class="chart-acc-head"
+        (click)="trendExpanded.set(!trendExpanded())"
+        [attr.aria-expanded]="trendExpanded()"
+      >
+        <div class="chart-acc-title">
+          <h2>Pergerakan Untung / Rugi</h2>
+          <span class="trend-sub">{{ activeCategoryLabel() }}</span>
         </div>
+        <div class="chart-acc-right">
+          <span
+            class="trend-pl-badge mono-num"
+            *ngIf="latestTrendPoint() as latest"
+            [class.pos]="latest.profitLoss >= 0"
+            [class.neg]="latest.profitLoss < 0"
+          >
+            {{ latest.profitLoss >= 0 ? '+' : '' }}{{ latest.profitLoss | rupiah }}
+          </span>
+          <mat-icon class="card-chevron">{{ trendExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </div>
+      </button>
+
+      <div class="chart-acc-body" *ngIf="trendExpanded()">
+        <div class="empty-state" *ngIf="trendPoints().length === 0">
+          <div class="empty-sub">Belum ada aset pada kategori ini untuk menampilkan grafik.</div>
+        </div>
+
+        <ng-container *ngIf="trendPoints().length > 0">
+          <app-chart-canvas
+            type="line"
+            [data]="profitLossTrendData()"
+            [options]="profitLossTrendOptions"
+            [height]="190"
+          ></app-chart-canvas>
+
+          <div class="trend-note" *ngIf="!hasMultiDayHistory()">
+            Riwayat harian akan terus bertambah otomatis setiap ada pembaruan nilai aset atau harga pasar.
+          </div>
+        </ng-container>
       </div>
-    </ng-container>
-  </mat-card>
+    </mat-card>
+
+    <mat-card class="section-card">
+      <button
+        type="button"
+        class="chart-acc-head"
+        (click)="allocationExpanded.set(!allocationExpanded())"
+        [attr.aria-expanded]="allocationExpanded()"
+      >
+        <div class="chart-acc-title">
+          <h2>Komposisi Aset</h2>
+          <span class="trend-sub" *ngIf="summary().byCategory.length > 0">
+            {{ summary().byCategory.length }} kategori aktif
+          </span>
+        </div>
+        <div class="chart-acc-right">
+          <mat-icon class="card-chevron">{{ allocationExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </div>
+      </button>
+
+      <div class="chart-acc-body" *ngIf="allocationExpanded()">
+        <div class="empty-state" *ngIf="summary().byCategory.length === 0">
+          <div class="empty-sub">Belum ada data untuk ditampilkan.</div>
+        </div>
+
+        <ng-container *ngIf="summary().byCategory.length > 0">
+          <app-chart-canvas
+            type="doughnut"
+            [data]="allocationChartData()"
+            [height]="220"
+          ></app-chart-canvas>
+
+          <div class="cat-breakdown">
+            <div class="cat-row" *ngFor="let c of summary().byCategory">
+              <div class="cat-left">
+                <span class="cat-dot" [style.background]="c.color"></span>
+                <span class="cat-name">{{ c.label }}</span>
+              </div>
+              <div class="cat-right mono-num">
+                <strong>{{ c.currentValue | rupiah }}</strong>
+                <span>{{ c.sharePct | number: '1.1-1' }}%</span>
+              </div>
+            </div>
+          </div>
+        </ng-container>
+      </div>
+    </mat-card>
+  </ng-container>
 </div>

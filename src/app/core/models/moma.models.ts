@@ -276,3 +276,19 @@ export interface PortfolioSummary {
   netWorth: number;
   byCategory: PortfolioCategoryBreakdown[];
 }
+
+export interface PortfolioCategorySnapshot {
+  invested: number;
+  currentValue: number;
+  profitLoss: number;
+}
+
+export interface PortfolioHistorySnapshot {
+  dateKey: string;
+  timestamp: number;
+  totalInvested: number;
+  totalCurrentValue: number;
+  profitLoss: number;
+  profitLossPct: number;
+  byCategory?: Partial<Record<InvestmentCategory, PortfolioCategorySnapshot>>;
+}

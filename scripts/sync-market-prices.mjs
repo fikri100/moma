@@ -72,11 +72,25 @@ async function fetchAntamGoldOptional() {
   return null;
 }
 
-async function collectWorkspaceTickers(db) {
+function getWibDateKey(now = new Date()) {
+  const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  const y = wib.getUTCFullYear();
+  const m = String(wib.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(wib.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+async function collectWorkspacePortfolioData(db) {
   const tickers = new Set(DEFAULT_TICKERS);
+  const byWorkspace = new Map();
   const snap = await db.collectionGroup('investments').get();
   for (const docSnap of snap.docs) {
     const data = docSnap.data();
+    const wsId = docSnap.ref.parent.parent?.id;
+    if (wsId) {
+      if (!byWorkspace.has(wsId)) byWorkspace.set(wsId, []);
+      byWorkspace.get(wsId).push(data);
+    }
     const code = String(data?.tickerCode || '')
       .trim()
       .toUpperCase();
@@ -84,7 +98,61 @@ async function collectWorkspaceTickers(db) {
       tickers.add(code);
     }
   }
-  return Array.from(tickers);
+  return { tickers: Array.from(tickers), byWorkspace };
+}
+
+async function saveWorkspaceSnapshots(db, byWorkspace, prices, now) {
+  const dateKey = getWibDateKey(new Date(now));
+  let savedCount = 0;
+
+  for (const [wsId, assets] of byWorkspace.entries()) {
+    if (!assets.length) continue;
+    let totalInvested = 0;
+    let totalCurrentValue = 0;
+    const byCategory = {};
+
+    for (const a of assets) {
+      const invested = Math.max(0, Number(a?.investedAmount) || 0);
+      let effectiveValue = Math.max(0, Number(a?.currentValue) || 0);
+      const ticker = String(a?.tickerCode || '')
+        .trim()
+        .toUpperCase();
+      const qty = Number(a?.quantity) || 0;
+      if (a?.autoSyncPrice && ticker && qty > 0 && prices[ticker]?.price > 0) {
+        const multiplier = String(a?.unitLabel || '').toLowerCase() === 'lot' ? 100 : 1;
+        effectiveValue = Math.round(qty * multiplier * Number(prices[ticker].price));
+      }
+
+      totalInvested += invested;
+      totalCurrentValue += effectiveValue;
+      const cat = a?.category || 'other';
+      if (!byCategory[cat]) {
+        byCategory[cat] = { invested: 0, currentValue: 0, profitLoss: 0 };
+      }
+      byCategory[cat].invested += invested;
+      byCategory[cat].currentValue += effectiveValue;
+      byCategory[cat].profitLoss = byCategory[cat].currentValue - byCategory[cat].invested;
+    }
+
+    const profitLoss = totalCurrentValue - totalInvested;
+    const profitLossPct = totalInvested > 0 ? Number(((profitLoss / totalInvested) * 100).toFixed(2)) : 0;
+
+    await db.doc(`workspaces/${wsId}/investmentSnapshots/${dateKey}`).set(
+      {
+        dateKey,
+        timestamp: now,
+        totalInvested,
+        totalCurrentValue,
+        profitLoss,
+        profitLossPct,
+        byCategory,
+      },
+      { merge: true }
+    );
+    savedCount++;
+  }
+
+  return savedCount;
 }
 
 async function main() {
@@ -145,7 +213,7 @@ async function main() {
   }
 
   // 3. Stocks & watched Yahoo tickers (.JK)
-  const tickers = await collectWorkspaceTickers(db);
+  const { tickers, byWorkspace } = await collectWorkspacePortfolioData(db);
   for (const ticker of tickers) {
     try {
       const q = await fetchYahooPrice(ticker);
@@ -164,13 +232,13 @@ async function main() {
   await db.doc('marketPrices/latest').set(
     {
       updatedAt: now,
-      sessionLabel: getWibSessionLabel(new Date(now)),
       prices,
     },
     { merge: true }
   );
 
-  console.log(`Synced ${Object.keys(prices).length} market tickers.`);
+  const snapshotCount = await saveWorkspaceSnapshots(db, byWorkspace, prices, now);
+  console.log(`Synced ${Object.keys(prices).length} market tickers and ${snapshotCount} workspace snapshots.`);
 }
 
 main().catch((err) => {

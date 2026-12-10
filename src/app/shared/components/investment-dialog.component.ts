@@ -176,12 +176,12 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
 
             <ng-container *ngIf="supportsAutoPrice">
               <mat-checkbox [(ngModel)]="autoSyncPrice">
-                Pantau harga otomatis (Pagi, Siang, Malam)
+                Pantau harga pasar otomatis
               </mat-checkbox>
 
               <ng-container *ngIf="autoSyncPrice">
                 <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>Kode Ticker Feed</mat-label>
+                  <mat-label>Kode Ticker / Simbol Pasar</mat-label>
                   <input matInput [(ngModel)]="tickerCode" placeholder="Mis. BBCA.JK / GOLD_ANTAM" />
                 </mat-form-field>
 

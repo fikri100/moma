@@ -11,6 +11,8 @@ import {
   InvestmentCategory,
   MarketPricesDoc,
   PortfolioCategoryBreakdown,
+  PortfolioCategorySnapshot,
+  PortfolioHistorySnapshot,
   PortfolioSummary,
   TrackingRow,
   TrackingStatus,
@@ -597,4 +599,125 @@ export function calculatePortfolioSummary(
     netWorth: cashBalance + totalCurrentValue,
     byCategory,
   };
+}
+
+export interface ProfitLossTrendPoint {
+  key: string;
+  label: string;
+  profitLoss: number;
+  currentValue: number;
+  invested: number;
+  pct: number;
+}
+
+export function formatLocalDateKey(epochMs: number): string {
+  const dt = new Date(epochMs);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateKeyShortLabel(dateKey: string): string {
+  const parts = dateKey.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return dateKey;
+  const [, month, day] = parts;
+  return `${day} ${getMonthName(month).slice(0, 3)}`;
+}
+
+export function buildPortfolioSnapshotPayload(
+  summary: PortfolioSummary,
+  dateKey: string,
+  timestamp: number
+): PortfolioHistorySnapshot {
+  const byCategory: Partial<Record<InvestmentCategory, PortfolioCategorySnapshot>> = {};
+  for (const cat of summary.byCategory) {
+    byCategory[cat.category] = {
+      invested: cat.invested,
+      currentValue: cat.currentValue,
+      profitLoss: cat.currentValue - cat.invested,
+    };
+  }
+  return {
+    dateKey,
+    timestamp,
+    totalInvested: summary.totalInvested,
+    totalCurrentValue: summary.totalCurrentValue,
+    profitLoss: summary.totalProfitLoss,
+    profitLossPct: Number(summary.totalProfitLossPct.toFixed(2)),
+    byCategory,
+  };
+}
+
+export function buildProfitLossTrendPoints(
+  snapshots: PortfolioHistorySnapshot[],
+  currentSummary: PortfolioSummary,
+  filterCategory: 'all' | InvestmentCategory,
+  todayKey: string = formatLocalDateKey(Date.now())
+): ProfitLossTrendPoint[] {
+  const byDate = new Map<string, ProfitLossTrendPoint>();
+
+  const sorted = [...snapshots].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  for (const snap of sorted) {
+    if (filterCategory === 'all') {
+      byDate.set(snap.dateKey, {
+        key: snap.dateKey,
+        label: formatDateKeyShortLabel(snap.dateKey),
+        profitLoss: snap.profitLoss,
+        currentValue: snap.totalCurrentValue,
+        invested: snap.totalInvested,
+        pct: snap.profitLossPct,
+      });
+    } else {
+      const catSnap = snap.byCategory?.[filterCategory];
+      if (!catSnap) continue;
+      const pct = catSnap.invested > 0 ? (catSnap.profitLoss / catSnap.invested) * 100 : 0;
+      byDate.set(snap.dateKey, {
+        key: snap.dateKey,
+        label: formatDateKeyShortLabel(snap.dateKey),
+        profitLoss: catSnap.profitLoss,
+        currentValue: catSnap.currentValue,
+        invested: catSnap.invested,
+        pct,
+      });
+    }
+  }
+
+  const matchingAssets =
+    filterCategory === 'all'
+      ? currentSummary.assets
+      : currentSummary.assets.filter((a) => a.category === filterCategory);
+
+  if (matchingAssets.length > 0) {
+    const liveInvested = matchingAssets.reduce((s, a) => s + a.investedAmount, 0);
+    const liveCurrent = matchingAssets.reduce((s, a) => s + a.effectiveValue, 0);
+    const livePl = liveCurrent - liveInvested;
+    const livePct = liveInvested > 0 ? (livePl / liveInvested) * 100 : 0;
+
+    byDate.set(todayKey, {
+      key: todayKey,
+      label: formatDateKeyShortLabel(todayKey),
+      profitLoss: livePl,
+      currentValue: liveCurrent,
+      invested: liveInvested,
+      pct: livePct,
+    });
+  }
+
+  const points = Array.from(byDate.values()).sort((a, b) => a.key.localeCompare(b.key));
+  if (points.length === 1 && matchingAssets.length > 0) {
+    const earliestEpoch = Math.min(...matchingAssets.map((a) => a.createdAt || Date.now()));
+    const earliestKey = formatLocalDateKey(earliestEpoch);
+    const baseLabel = earliestKey < points[0].key ? formatDateKeyShortLabel(earliestKey) : 'Modal Awal';
+    points.unshift({
+      key: 'baseline',
+      label: baseLabel,
+      profitLoss: 0,
+      currentValue: points[0].invested,
+      invested: points[0].invested,
+      pct: 0,
+    });
+  }
+
+  return points;
 }
