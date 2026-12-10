@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.web.moma_ku.twa",
+      "sha256_cert_fingerprints": [
+        "7B:BE:FF:E5:AA:CB:2C:C5:BB:49:EB:9D:86:0C:6C:09:17:71:EA:1C:67:29:BC:FB:DE:59:9E:E4:92:5D:9B:81"
+      ]
+    }
+  }
+]
