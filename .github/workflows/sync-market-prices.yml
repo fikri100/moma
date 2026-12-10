@@ -1,11 +1,7 @@
 name: Sync Market Prices (Pagi, Siang, Malam)
 
 on:
-  schedule:
-    # 02:30 UTC (09:30 WIB), 06:00 UTC (13:00 WIB), 12:30 UTC (19:30 WIB)
-    - cron: '30 2 * * 1-6'
-    - cron: '0 6 * * 1-6'
-    - cron: '30 12 * * *'
+  # Dipicu via cron-job.org (09:30, 13:00, 19:30 WIB) atau manual Run workflow
   workflow_dispatch:
 
 jobs:
