@@ -2,6 +2,7 @@ import { Component, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { FirebaseService } from '../../core/services/firebase.service';
+import { formatAppError } from '../../core/utils/error-formatter';
 import { ToastService } from '../../shared/services/toast.service';
 
 @Component({
@@ -98,42 +99,6 @@ export class LoginComponent {
   }
 
   private formatError(err: unknown): string {
-    const code = this.extractAuthCode(err);
-    const messages: Record<string, string> = {
-      'auth/invalid-credential': 'Email atau password yang dimasukkan tidak sesuai.',
-      'auth/wrong-password': 'Email atau password yang dimasukkan tidak sesuai.',
-      'auth/user-not-found': 'Akun dengan email tersebut belum terdaftar.',
-      'auth/invalid-email': 'Format alamat email tidak valid.',
-      'auth/missing-email': 'Masukkan alamat email terlebih dahulu.',
-      'auth/missing-password': 'Masukkan password terlebih dahulu.',
-      'auth/email-already-in-use': 'Email ini sudah terdaftar. Silakan masuk dengan akun tersebut.',
-      'auth/weak-password': 'Password terlalu lemah. Gunakan minimal 6 karakter.',
-      'auth/too-many-requests': 'Terlalu banyak percobaan gagal. Tunggu beberapa saat lalu coba lagi.',
-      'auth/network-request-failed': 'Koneksi internet bermasalah. Periksa jaringan lalu coba lagi.',
-      'auth/user-disabled': 'Akun ini telah dinonaktifkan.',
-      'auth/popup-closed-by-user': 'Proses masuk dengan Google dibatalkan.',
-      'auth/cancelled-popup-request': 'Proses masuk dengan Google dibatalkan.',
-      'auth/popup-blocked': 'Jendela login Google terblokir browser. Izinkan popup lalu coba lagi.',
-      'auth/account-exists-with-different-credential':
-        'Email ini sudah terdaftar dengan metode masuk lain. Coba masuk dengan email & password.',
-      'auth/unauthorized-domain': 'Domain aplikasi belum diizinkan untuk login.',
-      'auth/operation-not-allowed': 'Metode login ini belum diaktifkan.',
-    };
-    if (code && messages[code]) {
-      return messages[code];
-    }
-    return 'Gagal memproses login. Silakan periksa kembali data atau koneksi Anda.';
-  }
-
-  private extractAuthCode(err: unknown): string | null {
-    if (err && typeof err === 'object' && 'code' in err) {
-      const code = (err as { code?: unknown }).code;
-      if (typeof code === 'string' && code) return code;
-    }
-    if (err instanceof Error) {
-      const match = err.message.match(/\((auth\/[a-z0-9-]+)\)/i);
-      if (match) return match[1].toLowerCase();
-    }
-    return null;
+    return formatAppError(err, 'Gagal memproses login. Silakan periksa kembali data atau koneksi Anda.');
   }
 }

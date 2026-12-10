@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import { Transaction, Wallet } from '../models/moma.models';
 import { formatYearMonth } from '../utils/budget-calculator';
+import { formatAppError } from '../utils/error-formatter';
 import { AuthService } from './auth.service';
 import { BudgetService } from './budget.service';
 import { FirebaseService } from './firebase.service';
@@ -62,7 +63,7 @@ export class TransactionService {
         },
         (err) => {
           console.error('Monthly transactions snapshot error', err);
-          this.txError.set(err.message);
+          this.txError.set(formatAppError(err, 'Gagal memuat transaksi bulanan.'));
         }
       );
     });
@@ -274,7 +275,7 @@ export class TransactionService {
       },
       (err) => {
         console.error('Date range transactions snapshot error', err);
-        onError?.(err.message);
+        onError?.(formatAppError(err, 'Gagal memuat transaksi.'));
       }
     );
   }

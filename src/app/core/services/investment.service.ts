@@ -26,6 +26,7 @@ import {
   formatLocalDateKey,
   formatYearMonth,
 } from '../utils/budget-calculator';
+import { formatAppError } from '../utils/error-formatter';
 import { AuthService } from './auth.service';
 import { BudgetService } from './budget.service';
 import { FirebaseService } from './firebase.service';
@@ -107,7 +108,7 @@ export class InvestmentService {
         },
         (err) => {
           console.error('Investment snapshot error', err);
-          this.investmentError.set(err.message);
+          this.investmentError.set(formatAppError(err, 'Gagal memuat data investasi.'));
         }
       );
 

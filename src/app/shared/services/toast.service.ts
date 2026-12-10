@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { formatAppError } from '../../core/utils/error-formatter';
 
 @Injectable({ providedIn: 'root' })
 export class ToastService {
@@ -14,8 +15,13 @@ export class ToastService {
     });
   }
 
-  error(message: string, duration = 4000): void {
-    this.snack.open(message, 'Tutup', {
+  error(
+    errOrMessage: unknown,
+    duration = 4000,
+    fallback = 'Terjadi kendala saat memproses permintaan.'
+  ): void {
+    const safeMessage = formatAppError(errOrMessage, fallback);
+    this.snack.open(safeMessage, 'Tutup', {
       duration,
       horizontalPosition: 'center',
       verticalPosition: 'bottom',

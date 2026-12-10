@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { createDefaultWallets } from '../data/default-seed';
 import { Wallet, WalletCategory } from '../models/moma.models';
+import { formatAppError } from '../utils/error-formatter';
 import { FirebaseService } from './firebase.service';
 import { WorkspaceService } from './workspace.service';
 
@@ -55,7 +56,7 @@ export class WalletService {
         },
         (err) => {
           console.error('Wallet snapshot error', err);
-          this.walletError.set(err.message);
+          this.walletError.set(formatAppError(err, 'Gagal memuat daftar dompet.'));
         }
       );
     });

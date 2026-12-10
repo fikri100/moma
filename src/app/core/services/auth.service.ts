@@ -31,6 +31,7 @@ import {
   DEFAULT_PAYDAY_TARGET_DAY,
   resolveCycleForDate,
 } from '../utils/budget-calculator';
+import { formatAppError } from '../utils/error-formatter';
 import { FirebaseService } from './firebase.service';
 
 @Injectable({ providedIn: 'root' })
@@ -77,13 +78,13 @@ export class AuthService {
           },
           (err) => {
             console.error('Profile snapshot error', err);
-            this.initError.set(err.message);
+            this.initError.set(formatAppError(err, 'Gagal memuat profil akun.'));
             this.authReady.set(true);
           }
         );
       } catch (err) {
         console.error('Failed to initialize user profile', err);
-        this.initError.set(err instanceof Error ? err.message : 'Gagal inisialisasi akun');
+        this.initError.set(formatAppError(err, 'Gagal inisialisasi akun.'));
         this.authReady.set(true);
       }
     });
