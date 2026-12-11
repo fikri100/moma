@@ -1,15 +1,22 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { ChartConfiguration } from 'chart.js';
 import {
   ComputedInvestmentAsset,
   InvestmentCategory,
+  Transaction,
 } from '../../core/models/moma.models';
+import { BudgetService } from '../../core/services/budget.service';
 import { InvestmentService } from '../../core/services/investment.service';
+import { TransactionService } from '../../core/services/transaction.service';
 import { WorkspaceService } from '../../core/services/workspace.service';
 import {
   INVESTMENT_CATEGORY_META,
+  addMonthsToPeriod,
   buildProfitLossTrendPoints,
+  getCycleRange,
+  getMonthName,
+  summarizeInvestmentActivity,
 } from '../../core/utils/budget-calculator';
 import {
   InvestmentDialogComponent,
@@ -27,6 +34,8 @@ import { ToastService } from '../../shared/services/toast.service';
 export class InvestmentsComponent {
   readonly ws = inject(WorkspaceService);
   readonly invService = inject(InvestmentService);
+  private readonly budget = inject(BudgetService);
+  private readonly txService = inject(TransactionService);
   private readonly dialog = inject(MatDialog);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
@@ -34,7 +43,33 @@ export class InvestmentsComponent {
   readonly filterCategory = signal<'all' | InvestmentCategory>('all');
   readonly activeTab = signal<'list' | 'allocation'>('list');
   readonly trendExpanded = signal<boolean>(true);
+  readonly activityExpanded = signal<boolean>(true);
   readonly allocationExpanded = signal<boolean>(true);
+  readonly trendRange = signal<'7d' | '30d' | 'all'>('30d');
+
+  readonly activityPeriod = signal<{ year: number; month: number }>({
+    year: this.budget.currentActiveCycle().year,
+    month: this.budget.currentActiveCycle().month,
+  });
+  readonly cycleTransactions = signal<Transaction[]>([]);
+
+  constructor() {
+    effect((onCleanup) => {
+      const wsId = this.ws.activeWorkspaceId();
+      const cycle = this.activityCycle();
+      if (!wsId) {
+        this.cycleTransactions.set([]);
+        return;
+      }
+      const unsub = this.txService.watchDateRange(
+        cycle.start.getTime(),
+        cycle.end.getTime(),
+        (txs) => this.cycleTransactions.set(txs),
+        (msg) => this.toast.error(msg)
+      );
+      onCleanup(() => unsub());
+    });
+  }
 
   readonly categoryFilters: Array<{ key: 'all' | InvestmentCategory; label: string }> = [
     { key: 'all', label: 'Semua' },
@@ -72,13 +107,36 @@ export class InvestmentsComponent {
     return `Pembaruan harga pasar: ${datePart}, ${timePart}`;
   });
 
-  readonly trendPoints = computed(() =>
-    buildProfitLossTrendPoints(
+  readonly trendPoints = computed(() => {
+    const range = this.trendRange();
+    const maxDays = range === '7d' ? 7 : range === '30d' ? 30 : undefined;
+    return buildProfitLossTrendPoints(
       this.invService.snapshots(),
       this.summary(),
-      this.filterCategory()
-    )
+      this.filterCategory(),
+      undefined,
+      maxDays
+    );
+  });
+
+  readonly activityCycle = computed(() => {
+    const p = this.activityPeriod();
+    return getCycleRange(p.year, p.month, this.ws.paydayTargetDay(), this.budget.periodsById());
+  });
+
+  readonly activityMonthLabel = computed(() => {
+    const p = this.activityPeriod();
+    return `${getMonthName(p.month).slice(0, 3)} ${p.year}`;
+  });
+
+  readonly activitySummary = computed(() =>
+    summarizeInvestmentActivity(this.cycleTransactions())
   );
+
+  stepActivityMonth(delta: number): void {
+    const cur = this.activityPeriod();
+    this.activityPeriod.set(addMonthsToPeriod(cur.year, cur.month, delta));
+  }
 
   readonly hasMultiDayHistory = computed(() => this.invService.snapshots().length >= 2);
 
@@ -183,6 +241,19 @@ export class InvestmentsComponent {
 
   categoryLabel(cat: InvestmentCategory): string {
     return INVESTMENT_CATEGORY_META[cat]?.label ?? 'Lainnya';
+  }
+
+  formatProfitLoss(amount: number, pct: number): string {
+    const num = Number(amount) || 0;
+    const pctNum = Number(pct) || 0;
+    const sign = num >= 0 ? '+' : '-';
+    const pctSign = pctNum >= 0 ? '+' : '-';
+    const absRp = Math.abs(Math.round(num)).toLocaleString('id-ID');
+    const absPct = Math.abs(pctNum).toLocaleString('id-ID', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1,
+    });
+    return `${sign}Rp ${absRp} (${pctSign}${absPct}%)`;
   }
 
   openDialog(mode: InvestmentDialogMode, asset?: ComputedInvestmentAsset): void {

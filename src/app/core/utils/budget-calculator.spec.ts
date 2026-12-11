@@ -21,6 +21,7 @@ import {
   getEffectivePaydayDate,
   parseThousandsId,
   resolveCycleForDate,
+  summarizeInvestmentActivity,
 } from './budget-calculator';
 
 describe('budget-calculator', () => {
@@ -388,5 +389,72 @@ describe('budget-calculator', () => {
 
     const multiGold = buildProfitLossTrendPoints(history, summary, 'gold', '2026-12-10');
     expect(multiGold.map((p) => p.profitLoss)).toEqual([-50000, -100000, -150000]);
+
+    const limited = buildProfitLossTrendPoints(history, summary, 'all', '2026-12-10', 2);
+    expect(limited.map((p) => p.profitLoss)).toEqual([200000, 450000]);
+  });
+
+  it('summarizes monthly investment deposits and liquidations cleanly', () => {
+    const txs: Transaction[] = [
+      {
+        id: 't1',
+        type: 'transfer',
+        date: 200,
+        year: 2026,
+        month: 12,
+        yearMonth: '2026-12',
+        amount: 2500000,
+        description: 'Investasi Emas Antam',
+        walletId: 'w1',
+        walletName: 'BCA',
+        toWalletName: 'Emas Antam',
+        createdBy: 'u1',
+        createdByName: 'Nabil',
+        createdAt: 200,
+        updatedAt: 200,
+      },
+      {
+        id: 't2',
+        type: 'transfer',
+        date: 150,
+        year: 2026,
+        month: 12,
+        yearMonth: '2026-12',
+        amount: 500000,
+        description: 'Top up Gopay',
+        walletId: 'w1',
+        walletName: 'BCA',
+        toWalletId: 'w2',
+        toWalletName: 'Gopay',
+        createdBy: 'u1',
+        createdByName: 'Nabil',
+        createdAt: 150,
+        updatedAt: 150,
+      },
+      {
+        id: 't3',
+        type: 'income',
+        date: 300,
+        year: 2026,
+        month: 12,
+        yearMonth: '2026-12',
+        amount: 1000000,
+        description: 'Cairkan BBCA',
+        incomeSourceName: 'Pencairan Investasi',
+        walletId: 'w1',
+        walletName: 'BCA',
+        createdBy: 'u1',
+        createdByName: 'Nabil',
+        createdAt: 300,
+        updatedAt: 300,
+      },
+    ];
+
+    const res = summarizeInvestmentActivity(txs);
+    expect(res.items.length).toBe(2);
+    expect(res.items.map((i) => i.id)).toEqual(['t3', 't1']);
+    expect(res.totalDeposited).toBe(2500000);
+    expect(res.totalLiquidated).toBe(1000000);
+    expect(res.netCashflow).toBe(1500000);
   });
 });

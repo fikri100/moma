@@ -1,6 +1,8 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { WorkspaceInvite } from '../core/models/moma.models';
 import { AuthService } from '../core/services/auth.service';
 import { BudgetService } from '../core/services/budget.service';
@@ -26,10 +28,23 @@ export class ShellComponent {
   readonly budget = inject(BudgetService);
   private readonly txModal = inject(TransactionModalService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
   private readonly breakpointObserver = inject(BreakpointObserver);
   private readonly destroyRef = inject(DestroyRef);
 
+  private static readonly PROFILE_MENU_ROUTES = [
+    '/wallets',
+    '/investments',
+    '/payday',
+    '/settings',
+  ];
+
   readonly isMobile = signal<boolean>(false);
+  readonly currentUrl = signal<string>(this.router.url);
+  readonly showPeriodFilter = computed(() => {
+    const path = this.currentUrl().split('?')[0];
+    return !ShellComponent.PROFILE_MENU_ROUTES.some((prefix) => path.startsWith(prefix));
+  });
 
   readonly months = INDONESIAN_MONTHS;
   readonly pickerYear = signal<number>(new Date().getFullYear());
@@ -66,6 +81,15 @@ export class ShellComponent {
   private readonly promptedCycles = new Set<string>();
 
   constructor() {
+    this.router.events
+      .pipe(
+        filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((e) => {
+        this.currentUrl.set(e.urlAfterRedirects);
+      });
+
     this.breakpointObserver
       .observe(['(max-width: 767px)'])
       .pipe(takeUntilDestroyed(this.destroyRef))

@@ -7,7 +7,10 @@ import {
   Wallet,
 } from '../../core/models/moma.models';
 import { BudgetService } from '../../core/services/budget.service';
-import { InvestmentService } from '../../core/services/investment.service';
+import {
+  InvestmentService,
+  MutualFundCatalogItem,
+} from '../../core/services/investment.service';
 import { WalletService } from '../../core/services/wallet.service';
 import {
   INVESTMENT_CATEGORY_META,
@@ -26,6 +29,7 @@ export interface InvestmentDialogData {
 const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
   gold: ['GOLD_ANTAM', 'XAU_IDR'],
   stock: ['BBCA.JK', 'BBRI.JK', 'BMRI.JK', 'TLKM.JK'],
+  crypto: ['BTC', 'ETH', 'SOL', 'USDT', 'BNB', 'XRP'],
 };
 
 @Component({
@@ -175,14 +179,46 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
             </mat-form-field>
 
             <ng-container *ngIf="supportsAutoPrice">
-              <mat-checkbox [(ngModel)]="autoSyncPrice">
+              <mat-checkbox [(ngModel)]="autoSyncPrice" (ngModelChange)="onAutoSyncToggle($event)">
                 Pantau harga pasar otomatis
               </mat-checkbox>
 
               <ng-container *ngIf="autoSyncPrice">
+                <ng-container *ngIf="category === 'mutual_fund'">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>Cari Produk Reksadana</mat-label>
+                    <input
+                      matInput
+                      [ngModel]="fundSearchQuery()"
+                      (ngModelChange)="onFundSearch($event)"
+                      placeholder="Ketik nama produk, mis. Sucorinvest / Mandiri"
+                    />
+                  </mat-form-field>
+
+                  <div class="fund-status-note" *ngIf="loadingFunds()">Memuat daftar reksadana...</div>
+                  <div class="fund-status-note" *ngIf="fundLoadFailed()">
+                    Pencarian reksadana sedang tidak tersedia; isi kode ticker manual.
+                  </div>
+
+                  <div class="fund-results" *ngIf="filteredFunds().length > 0">
+                    <button
+                      type="button"
+                      class="fund-option"
+                      *ngFor="let f of filteredFunds()"
+                      (click)="selectMutualFund(f)"
+                    >
+                      <div class="fund-opt-main">
+                        <strong>{{ f.name }}</strong>
+                        <span>{{ f.type }} · {{ f.manager }}</span>
+                      </div>
+                      <span class="fund-opt-nav mono-num">Rp {{ f.nav | number: '1.0-2' }}</span>
+                    </button>
+                  </div>
+                </ng-container>
+
                 <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>Kode Ticker / Simbol Pasar</mat-label>
-                  <input matInput [(ngModel)]="tickerCode" placeholder="Mis. BBCA.JK / GOLD_ANTAM" />
+                  <input matInput [(ngModel)]="tickerCode" [placeholder]="tickerPlaceholder" />
                 </mat-form-field>
 
                 <div class="preset-row" *ngIf="presetTickers.length > 0">
@@ -473,6 +509,62 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
           border-color: #141413;
         }
       }
+      .fund-status-note {
+        font-size: 0.72rem;
+        color: #78716c;
+      }
+      .fund-results {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: 190px;
+        overflow-y: auto;
+      }
+      .fund-option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        border: 1px solid rgba(20, 20, 19, 0.08);
+        background: #ffffff;
+        text-align: left;
+        font: inherit;
+        cursor: pointer;
+
+        &:hover {
+          background: #f3efe7;
+        }
+      }
+      .fund-opt-main {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+
+        strong {
+          font-size: 0.76rem;
+          color: #141413;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        span {
+          font-size: 0.68rem;
+          color: #78716c;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      }
+      .fund-opt-nav {
+        flex-shrink: 0;
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #15803d;
+      }
       .mode-sub {
         margin: 0;
         font-size: 0.84rem;
@@ -506,6 +598,11 @@ export class InvestmentDialogComponent {
   readonly saving = signal(false);
   readonly tried = signal(false);
   readonly showAdvanced = signal(this.data.mode === 'edit');
+  readonly fundSearchQuery = signal('');
+  readonly loadingFunds = signal(false);
+  readonly fundLoadFailed = signal(false);
+  readonly allFunds = signal<MutualFundCatalogItem[]>([]);
+  readonly filteredFunds = signal<MutualFundCatalogItem[]>([]);
 
   readonly categories = (Object.keys(INVESTMENT_CATEGORY_META) as InvestmentCategory[]).map(
     (key) => ({ key, label: INVESTMENT_CATEGORY_META[key].label })
@@ -566,6 +663,9 @@ export class InvestmentDialogComponent {
       this.currentManuallyEdited = true;
       this.notes = asset.notes ?? '';
 
+      if (this.autoSyncPrice && this.category === 'mutual_fund') {
+        void this.ensureFundsLoaded();
+      }
       if (this.data.mode === 'liquidate') {
         this.liquidateAmount = asset.currentValue;
         this.liquidateAmountText = formatThousandsId(asset.currentValue);
@@ -608,8 +708,22 @@ export class InvestmentDialogComponent {
     return (
       this.category === 'stock' ||
       this.category === 'gold' ||
-      this.category === 'mutual_fund'
+      this.category === 'mutual_fund' ||
+      this.category === 'crypto'
     );
+  }
+
+  get tickerPlaceholder(): string {
+    switch (this.category) {
+      case 'crypto':
+        return 'Mis. BTC / ETH / SOL';
+      case 'mutual_fund':
+        return 'Mis. BRK2890 (atau cari di atas)';
+      case 'gold':
+        return 'Mis. GOLD_ANTAM / XAU_IDR';
+      default:
+        return 'Mis. BBCA.JK / BBRI.JK';
+    }
   }
 
   get presetTickers(): string[] {
@@ -632,8 +746,57 @@ export class InvestmentDialogComponent {
       if (!this.supportsAutoPrice) {
         this.autoSyncPrice = false;
         this.tickerCode = '';
+      } else if (cat === 'mutual_fund' && this.autoSyncPrice) {
+        void this.ensureFundsLoaded();
       }
     }
+  }
+
+  onAutoSyncToggle(checked: boolean): void {
+    if (checked && this.category === 'mutual_fund') {
+      void this.ensureFundsLoaded();
+    }
+  }
+
+  async ensureFundsLoaded(): Promise<void> {
+    if (this.allFunds().length > 0 || this.loadingFunds()) return;
+    this.loadingFunds.set(true);
+    this.fundLoadFailed.set(false);
+    try {
+      const list = await this.invService.loadMutualFunds();
+      this.allFunds.set(list);
+      this.onFundSearch(this.fundSearchQuery());
+    } catch {
+      this.fundLoadFailed.set(true);
+    } finally {
+      this.loadingFunds.set(false);
+    }
+  }
+
+  onFundSearch(raw: string): void {
+    this.fundSearchQuery.set(raw);
+    const q = raw.trim().toLowerCase();
+    if (q.length < 2) {
+      this.filteredFunds.set([]);
+      return;
+    }
+    const matches = this.allFunds()
+      .filter((f) => f.name.toLowerCase().includes(q) || f.manager.toLowerCase().includes(q))
+      .slice(0, 6);
+    this.filteredFunds.set(matches);
+  }
+
+  selectMutualFund(fund: MutualFundCatalogItem): void {
+    this.tickerCode = fund.id;
+    if (!this.name.trim()) this.name = fund.name;
+    if (!this.institution.trim() && fund.manager) this.institution = fund.manager;
+    if (this.quantity && this.quantity > 0 && fund.nav > 0) {
+      const val = Math.round(this.quantity * fund.nav);
+      this.currentValue = val;
+      this.currentText = formatThousandsId(val);
+    }
+    this.fundSearchQuery.set('');
+    this.filteredFunds.set([]);
   }
 
   applyTickerPreset(ticker: string): void {

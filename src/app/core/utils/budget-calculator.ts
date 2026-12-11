@@ -525,7 +525,7 @@ export function computeAssetValuation(
   let liveSource: string | undefined;
   let isLiveSynced = false;
 
-  const ticker = asset.tickerCode?.trim();
+  const ticker = asset.tickerCode?.trim().toUpperCase();
   const qty = Number(asset.quantity) || 0;
   if (asset.autoSyncPrice && ticker && qty > 0 && marketDoc?.prices?.[ticker]) {
     const entry = marketDoc.prices[ticker];
@@ -653,7 +653,8 @@ export function buildProfitLossTrendPoints(
   snapshots: PortfolioHistorySnapshot[],
   currentSummary: PortfolioSummary,
   filterCategory: 'all' | InvestmentCategory,
-  todayKey: string = formatLocalDateKey(Date.now())
+  todayKey: string = formatLocalDateKey(Date.now()),
+  maxDays?: number
 ): ProfitLossTrendPoint[] {
   const byDate = new Map<string, ProfitLossTrendPoint>();
 
@@ -705,19 +706,67 @@ export function buildProfitLossTrendPoints(
   }
 
   const points = Array.from(byDate.values()).sort((a, b) => a.key.localeCompare(b.key));
-  if (points.length === 1 && matchingAssets.length > 0) {
+  const sliced =
+    maxDays && maxDays > 0 && points.length > maxDays
+      ? points.slice(points.length - maxDays)
+      : points;
+
+  if (sliced.length === 1 && matchingAssets.length > 0) {
     const earliestEpoch = Math.min(...matchingAssets.map((a) => a.createdAt || Date.now()));
     const earliestKey = formatLocalDateKey(earliestEpoch);
-    const baseLabel = earliestKey < points[0].key ? formatDateKeyShortLabel(earliestKey) : 'Modal Awal';
-    points.unshift({
+    const baseLabel = earliestKey < sliced[0].key ? formatDateKeyShortLabel(earliestKey) : 'Modal Awal';
+    sliced.unshift({
       key: 'baseline',
       label: baseLabel,
       profitLoss: 0,
-      currentValue: points[0].invested,
-      invested: points[0].invested,
+      currentValue: sliced[0].invested,
+      invested: sliced[0].invested,
       pct: 0,
     });
   }
 
-  return points;
+  return sliced;
+}
+
+export interface InvestmentActivitySummary {
+  items: Array<Transaction & { direction: 'inflow' | 'outflow' }>;
+  totalDeposited: number;
+  totalLiquidated: number;
+  netCashflow: number;
+}
+
+export function isInvestmentTransaction(tx: Transaction): boolean {
+  if (tx.type === 'transfer' && !tx.toWalletId) {
+    return Boolean(tx.description?.startsWith('Investasi ') || tx.toWalletName);
+  }
+  if (tx.type === 'income') {
+    return tx.incomeSourceName === 'Pencairan Investasi' || Boolean(tx.description?.startsWith('Cairkan '));
+  }
+  return false;
+}
+
+export function summarizeInvestmentActivity(transactions: Transaction[]): InvestmentActivitySummary {
+  let totalDeposited = 0;
+  let totalLiquidated = 0;
+  const items: Array<Transaction & { direction: 'inflow' | 'outflow' }> = [];
+
+  const sorted = [...transactions].sort((a, b) => b.date - a.date);
+  for (const tx of sorted) {
+    if (!isInvestmentTransaction(tx)) continue;
+    const amount = Math.max(0, Number(tx.amount) || 0);
+    if (tx.type === 'transfer') {
+      totalDeposited += amount;
+      items.push({ ...tx, direction: 'outflow' });
+    } else {
+      totalLiquidated += amount;
+      items.push({ ...tx, direction: 'inflow' });
+    }
+  }
+
+  return {
+    items,
+    totalDeposited,
+    totalLiquidated,
+    netCashflow: totalDeposited - totalLiquidated,
+  };
 }

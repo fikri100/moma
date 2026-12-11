@@ -1,47 +1,20 @@
 <div class="page-container">
-  <!-- Hero Card Portofolio & Net Worth -->
+  <!-- Hero Card Portofolio Investasi -->
   <mat-card class="section-card inv-hero-card">
-    <div class="ih-top">
-      <div>
-        <div class="ih-label">TOTAL NILAI INVESTASI</div>
-        <div class="ih-total mono-num">{{ summary().totalCurrentValue | rupiah }}</div>
-        <div class="ih-sync" [class.idle]="!hasSyncedFeed()">
-          <span class="sync-dot" [class.idle]="!hasSyncedFeed()"></span>
-          <span>{{ syncStatusLabel() }}</span>
-        </div>
-      </div>
+    <div class="ih-header-row">
+      <div class="ih-label">TOTAL NILAI INVESTASI</div>
       <span
-        class="status-badge mono-num"
+        class="status-badge mono-num ih-return-badge"
         [class.healthy]="summary().totalProfitLoss >= 0"
         [class.danger]="summary().totalProfitLoss < 0"
       >
-        {{ summary().totalProfitLoss >= 0 ? '+' : '' }}{{ summary().totalProfitLossPct | number: '1.1-1' }}%
+        {{ formatProfitLoss(summary().totalProfitLoss, summary().totalProfitLossPct) }}
       </span>
     </div>
-
-    <div class="ih-metrics">
-      <div class="ih-metric">
-        <span class="ih-m-lbl">Modal</span>
-        <strong class="ih-m-val mono-num">{{ summary().totalInvested | rupiah }}</strong>
-      </div>
-      <div class="ih-metric">
-        <span class="ih-m-lbl">{{ summary().totalProfitLoss >= 0 ? 'Keuntungan' : 'Kerugian' }}</span>
-        <strong
-          class="ih-m-val mono-num"
-          [class.text-positive]="summary().totalProfitLoss >= 0"
-          [class.text-negative]="summary().totalProfitLoss < 0"
-        >
-          {{ summary().totalProfitLoss >= 0 ? '+' : '' }}{{ summary().totalProfitLoss | rupiah }}
-        </strong>
-      </div>
-      <div class="ih-metric">
-        <span class="ih-m-lbl">Kas Dompet</span>
-        <strong class="ih-m-val mono-num">{{ summary().cashBalance | rupiah }}</strong>
-      </div>
-      <div class="ih-metric">
-        <span class="ih-m-lbl">Net Worth</span>
-        <strong class="ih-m-val mono-num text-positive">{{ summary().netWorth | rupiah }}</strong>
-      </div>
+    <div class="ih-total mono-num">{{ summary().totalCurrentValue | rupiah }}</div>
+    <div class="ih-sync" [class.idle]="!hasSyncedFeed()">
+      <span class="sync-dot" [class.idle]="!hasSyncedFeed()"></span>
+      <span>{{ syncStatusLabel() }}</span>
     </div>
   </mat-card>
 
@@ -75,7 +48,7 @@
         [class.active]="activeTab() === 'allocation'"
         (click)="activeTab.set('allocation')"
       >
-        Komposisi
+        Analisis
       </button>
     </div>
   </div>
@@ -131,7 +104,7 @@
               [class.pos]="a.profitLoss >= 0"
               [class.neg]="a.profitLoss < 0"
             >
-              {{ a.profitLoss >= 0 ? '+' : '' }}{{ a.profitLoss | rupiah }}
+              {{ formatProfitLoss(a.profitLoss, a.profitLossPct) }}
             </span>
           </div>
 
@@ -186,7 +159,7 @@
     </div>
   </mat-card>
 
-  <!-- TAB: KOMPOSISI -->
+  <!-- TAB: ANALISIS -->
   <ng-container *ngIf="activeTab() === 'allocation'">
     <mat-card class="section-card pl-trend-card">
       <button
@@ -213,6 +186,33 @@
       </button>
 
       <div class="chart-acc-body" *ngIf="trendExpanded()">
+        <div class="range-pills" *ngIf="hasMultiDayHistory()">
+          <button
+            type="button"
+            class="range-pill"
+            [class.active]="trendRange() === '7d'"
+            (click)="trendRange.set('7d')"
+          >
+            7H
+          </button>
+          <button
+            type="button"
+            class="range-pill"
+            [class.active]="trendRange() === '30d'"
+            (click)="trendRange.set('30d')"
+          >
+            30H
+          </button>
+          <button
+            type="button"
+            class="range-pill"
+            [class.active]="trendRange() === 'all'"
+            (click)="trendRange.set('all')"
+          >
+            Semua
+          </button>
+        </div>
+
         <div class="empty-state" *ngIf="trendPoints().length === 0">
           <div class="empty-sub">Belum ada aset pada kategori ini untuk menampilkan grafik.</div>
         </div>
@@ -229,6 +229,84 @@
             Riwayat harian akan terus bertambah otomatis setiap ada pembaruan nilai aset atau harga pasar.
           </div>
         </ng-container>
+      </div>
+    </mat-card>
+
+    <!-- Aktivitas / Mutasi Bulanan -->
+    <mat-card class="section-card pl-trend-card">
+      <button
+        type="button"
+        class="chart-acc-head"
+        (click)="activityExpanded.set(!activityExpanded())"
+        [attr.aria-expanded]="activityExpanded()"
+      >
+        <div class="chart-acc-title">
+          <h2>Aktivitas Bulanan</h2>
+          <span class="trend-sub">{{ activityMonthLabel() }} · {{ activityCycle().rangeLabel }}</span>
+        </div>
+        <div class="chart-acc-right">
+          <span class="count-pill mono-num">{{ activitySummary().items.length }} mutasi</span>
+          <mat-icon class="card-chevron">{{ activityExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+        </div>
+      </button>
+
+      <div class="chart-acc-body" *ngIf="activityExpanded()">
+        <div class="activity-period-bar">
+          <button
+            type="button"
+            class="act-step-btn"
+            (click)="stepActivityMonth(-1)"
+            aria-label="Bulan sebelumnya"
+          >
+            <mat-icon>chevron_left</mat-icon>
+          </button>
+          <span class="act-period-lbl">{{ activityMonthLabel() }}</span>
+          <button
+            type="button"
+            class="act-step-btn"
+            (click)="stepActivityMonth(1)"
+            aria-label="Bulan berikutnya"
+          >
+            <mat-icon>chevron_right</mat-icon>
+          </button>
+        </div>
+
+        <div class="activity-sum-grid">
+          <div class="activity-sum-cell">
+            <span class="act-s-lbl">Modal Disetor</span>
+            <strong class="act-s-val mono-num">{{ activitySummary().totalDeposited | rupiah }}</strong>
+          </div>
+          <div class="activity-sum-cell">
+            <span class="act-s-lbl">Dicairkan</span>
+            <strong class="act-s-val mono-num text-positive">
+              {{ activitySummary().totalLiquidated | rupiah }}
+            </strong>
+          </div>
+        </div>
+
+        <div class="empty-state compact" *ngIf="activitySummary().items.length === 0">
+          <div class="empty-sub">Belum ada transaksi setor atau pencairan investasi pada siklus ini.</div>
+        </div>
+
+        <div class="activity-list" *ngIf="activitySummary().items.length > 0">
+          <div class="activity-row" *ngFor="let item of activitySummary().items">
+            <div class="act-icon-sq" [class.in]="item.direction === 'inflow'">
+              <mat-icon>{{ item.direction === 'inflow' ? 'south_west' : 'north_east' }}</mat-icon>
+            </div>
+            <div class="act-mid">
+              <div class="act-title">{{ item.description }}</div>
+              <div class="act-meta">
+                {{ item.date | date: 'd MMM yyyy' }} · {{ item.walletName || 'Dompet' }}
+              </div>
+            </div>
+            <strong
+              class="act-amt mono-num"
+              [class.text-positive]="item.direction === 'inflow'"
+            >
+              {{ item.direction === 'inflow' ? '+' : '-' }}{{ item.amount | rupiah }}
+            </strong>
+          </div>
+        </div>
       </div>
     </mat-card>
 

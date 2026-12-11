@@ -9,13 +9,11 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
-const DEFAULT_TICKERS = ['BBCA.JK', 'BBRI.JK', 'BMRI.JK', 'TLKM.JK'];
+const DEFAULT_STOCK_TICKERS = ['BBCA.JK', 'BBRI.JK', 'BMRI.JK', 'TLKM.JK'];
+const DEFAULT_CRYPTO_TICKERS = ['BTC', 'ETH', 'SOL', 'USDT'];
 
-function getWibSessionLabel(now = new Date()) {
-  const wibHour = (now.getUTCHours() + 7) % 24;
-  if (wibHour < 11) return 'Pagi';
-  if (wibHour < 16) return 'Siang';
-  return 'Malam';
+function roundMarketPrice(val) {
+  return val >= 100 ? Math.round(val) : Number(val.toFixed(4));
 }
 
 async function fetchYahooPrice(symbol) {
@@ -72,6 +70,41 @@ async function fetchAntamGoldOptional() {
   return null;
 }
 
+async function fetchIndodaxSummaries() {
+  try {
+    const res = await fetch('https://indodax.com/api/summaries', {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MomaWealthSync/1.0)' },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function fetchReksadanaNav(fundId) {
+  const res = await fetch(
+    `https://reksadana.risanb.com/api/funds/${encodeURIComponent(fundId)}.json`
+  );
+  if (!res.ok) throw new Error(`Reksadana HTTP ${res.status} for ${fundId}`);
+  const data = await res.json();
+  const navHist = Array.isArray(data?.history?.nav) ? data.history.nav : [];
+  const latest = navHist[navHist.length - 1];
+  const prev = navHist.length > 1 ? navHist[navHist.length - 2] : null;
+  const price = Number(latest?.value);
+  if (!Number.isFinite(price) || price <= 0) {
+    throw new Error(`Invalid Reksadana NAV for ${fundId}`);
+  }
+  const prevPrice = Number(prev?.value);
+  const changePct =
+    Number.isFinite(prevPrice) && prevPrice > 0 ? ((price - prevPrice) / prevPrice) * 100 : undefined;
+  return {
+    price: Number(price.toFixed(4)),
+    changePct,
+    label: data?.fund?.name,
+  };
+}
+
 function getWibDateKey(now = new Date()) {
   const wib = new Date(now.getTime() + 7 * 60 * 60 * 1000);
   const y = wib.getUTCFullYear();
@@ -81,7 +114,9 @@ function getWibDateKey(now = new Date()) {
 }
 
 async function collectWorkspacePortfolioData(db) {
-  const tickers = new Set(DEFAULT_TICKERS);
+  const stockTickers = new Set(DEFAULT_STOCK_TICKERS);
+  const cryptoTickers = new Set(DEFAULT_CRYPTO_TICKERS);
+  const fundTickers = new Set();
   const byWorkspace = new Map();
   const snap = await db.collectionGroup('investments').get();
   for (const docSnap of snap.docs) {
@@ -94,11 +129,22 @@ async function collectWorkspacePortfolioData(db) {
     const code = String(data?.tickerCode || '')
       .trim()
       .toUpperCase();
-    if (data?.autoSyncPrice && code && code !== 'GOLD_ANTAM' && code !== 'XAU_IDR') {
-      tickers.add(code);
+    if (!data?.autoSyncPrice || !code || code === 'GOLD_ANTAM' || code === 'XAU_IDR') continue;
+
+    if (data?.category === 'crypto') {
+      cryptoTickers.add(code);
+    } else if (data?.category === 'mutual_fund') {
+      fundTickers.add(code);
+    } else {
+      stockTickers.add(code);
     }
   }
-  return { tickers: Array.from(tickers), byWorkspace };
+  return {
+    stockTickers: Array.from(stockTickers),
+    cryptoTickers: Array.from(cryptoTickers),
+    fundTickers: Array.from(fundTickers),
+    byWorkspace,
+  };
 }
 
 async function saveWorkspaceSnapshots(db, byWorkspace, prices, now) {
@@ -175,12 +221,15 @@ async function main() {
   const now = Date.now();
   const prices = {};
 
+  let usdIdrRate = 0;
+
   // 1. Spot Gold in IDR per gram ((USD/oz * USD/IDR) / 31.1034768)
   try {
     const [goldOz, usdIdr] = await Promise.all([
       fetchSpotGoldUsdPerOz(),
       fetchYahooPrice('USDIDR=X'),
     ]);
+    usdIdrRate = usdIdr.price;
     const idrPerGram = Math.round((goldOz.price * usdIdr.price) / 31.1034768);
     prices['XAU_IDR'] = {
       price: idrPerGram,
@@ -212,20 +261,88 @@ async function main() {
     };
   }
 
+  const { stockTickers, cryptoTickers, fundTickers, byWorkspace } =
+    await collectWorkspacePortfolioData(db);
+
   // 3. Stocks & watched Yahoo tickers (.JK)
-  const { tickers, byWorkspace } = await collectWorkspacePortfolioData(db);
-  for (const ticker of tickers) {
+  for (const ticker of stockTickers) {
     try {
       const q = await fetchYahooPrice(ticker);
       prices[ticker] = {
-        price: Math.round(q.price),
+        price: roundMarketPrice(q.price),
         currency: 'IDR',
         source: 'Yahoo Finance',
         ...(q.changePct !== undefined ? { changePct: Number(q.changePct.toFixed(2)) } : {}),
         updatedAt: now,
       };
     } catch (err) {
-      console.warn(`Failed ticker ${ticker}:`, err.message);
+      console.warn(`Failed stock ticker ${ticker}:`, err.message);
+    }
+  }
+
+  // 4. Crypto tickers (Indodax IDR primary, Yahoo Finance USD*USDIDR fallback)
+  const indodax = await fetchIndodaxSummaries();
+  for (const ticker of cryptoTickers) {
+    const baseCoin = ticker.replace(/-(IDR|USD)$/i, '').toLowerCase();
+    const idxEntry = indodax?.tickers?.[`${baseCoin}_idr`];
+    const idxPrice = Number(idxEntry?.last);
+    if (Number.isFinite(idxPrice) && idxPrice > 0) {
+      const prev24 = Number(indodax?.prices_24h?.[`${baseCoin}idr`]);
+      const changePct =
+        Number.isFinite(prev24) && prev24 > 0 ? ((idxPrice - prev24) / prev24) * 100 : undefined;
+      prices[ticker] = {
+        price: roundMarketPrice(idxPrice),
+        currency: 'IDR',
+        source: 'Indodax',
+        ...(changePct !== undefined ? { changePct: Number(changePct.toFixed(2)) } : {}),
+        updatedAt: now,
+      };
+      continue;
+    }
+
+    try {
+      if (!usdIdrRate) {
+        const fx = await fetchYahooPrice('USDIDR=X');
+        usdIdrRate = fx.price;
+      }
+      const q = await fetchYahooPrice(`${baseCoin.toUpperCase()}-USD`);
+      prices[ticker] = {
+        price: roundMarketPrice(q.price * usdIdrRate),
+        currency: 'IDR',
+        source: 'Yahoo Finance',
+        ...(q.changePct !== undefined ? { changePct: Number(q.changePct.toFixed(2)) } : {}),
+        updatedAt: now,
+      };
+    } catch (err) {
+      console.warn(`Failed crypto ticker ${ticker}:`, err.message);
+    }
+  }
+
+  // 5. Indonesian Reksadana (reksadana.risanb.com primary, Yahoo Finance fallback)
+  for (const fundId of fundTickers) {
+    try {
+      const f = await fetchReksadanaNav(fundId);
+      prices[fundId] = {
+        price: f.price,
+        currency: 'IDR',
+        source: 'Reksadana ID',
+        ...(f.label ? { label: f.label } : {}),
+        ...(f.changePct !== undefined ? { changePct: Number(f.changePct.toFixed(2)) } : {}),
+        updatedAt: now,
+      };
+    } catch {
+      try {
+        const q = await fetchYahooPrice(fundId);
+        prices[fundId] = {
+          price: Number(q.price.toFixed(4)),
+          currency: 'IDR',
+          source: 'Yahoo Finance',
+          ...(q.changePct !== undefined ? { changePct: Number(q.changePct.toFixed(2)) } : {}),
+          updatedAt: now,
+        };
+      } catch (err) {
+        console.warn(`Failed mutual fund ticker ${fundId}:`, err.message);
+      }
     }
   }
 

@@ -43,6 +43,7 @@
 
       <span class="spacer"></span>
 
+      <ng-container *ngIf="showPeriodFilter()">
       <div class="period-capsule">
         <button
           type="button"
@@ -136,6 +137,7 @@
           </div>
         </div>
       </mat-menu>
+      </ng-container>
 
       <button
         mat-icon-button

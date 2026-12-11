@@ -54,6 +54,15 @@ export interface WalletFundingOption {
   budgetCategory?: string;
 }
 
+export interface MutualFundCatalogItem {
+  id: string;
+  name: string;
+  manager: string;
+  type: string;
+  nav: number;
+  navDate: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class InvestmentService {
   private readonly fb = inject(FirebaseService);
@@ -80,6 +89,7 @@ export class InvestmentService {
   private snapshotsUnsub: (() => void) | null = null;
   private snapshotsReadyWsId: string | null = null;
   private lastSavedSignatureByWs = new Map<string, string>();
+  private mutualFundsPromise: Promise<MutualFundCatalogItem[]> | null = null;
 
   constructor() {
     effect(() => {
@@ -452,5 +462,47 @@ export class InvestmentService {
     const wsId = this.ws.activeWorkspaceId();
     if (!wsId) throw new Error('Workspace belum aktif.');
     await deleteDoc(doc(this.fb.db, `workspaces/${wsId}/investments`, assetId));
+  }
+
+  async loadMutualFunds(): Promise<MutualFundCatalogItem[]> {
+    if (!this.mutualFundsPromise) {
+      this.mutualFundsPromise = fetch('https://reksadana.risanb.com/api/funds.json')
+        .then(async (res) => {
+          if (!res.ok) throw new Error('Gagal memuat daftar reksadana.');
+          const rows = (await res.json()) as Array<{
+            id?: string;
+            name?: string;
+            manager?: string;
+            type?: string;
+            currency?: string;
+            active?: boolean;
+            nav?: number;
+            nav_date?: string;
+          }>;
+          return rows
+            .filter(
+              (r) =>
+                r.active &&
+                r.currency === 'IDR' &&
+                r.id &&
+                r.name &&
+                Number.isFinite(Number(r.nav)) &&
+                Number(r.nav) > 0
+            )
+            .map((r) => ({
+              id: String(r.id).toUpperCase(),
+              name: String(r.name),
+              manager: String(r.manager || ''),
+              type: String(r.type || 'Reksadana'),
+              nav: Number(r.nav),
+              navDate: String(r.nav_date || ''),
+            }));
+        })
+        .catch((err) => {
+          this.mutualFundsPromise = null;
+          throw err;
+        });
+    }
+    return this.mutualFundsPromise;
   }
 }
