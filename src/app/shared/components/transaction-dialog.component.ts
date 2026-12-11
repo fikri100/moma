@@ -9,10 +9,13 @@ import {
 import { BudgetService } from '../../core/services/budget.service';
 import { TransactionInput, TransactionService } from '../../core/services/transaction.service';
 import {
+  BudgetOverrunCheck,
+  formatBudgetOverrunHint,
   formatThousandsId,
   getMonthName,
   parseThousandsId,
 } from '../../core/utils/budget-calculator';
+import { ConfirmService } from '../services/confirm.service';
 import { ToastService } from '../services/toast.service';
 
 export interface TransactionDialogData {
@@ -143,6 +146,16 @@ export interface TransactionDialogData {
         border-radius: 999px !important;
         font-weight: 700 !important;
       }
+      .budget-hint {
+        margin-top: 6px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #78716c;
+
+        &.over {
+          color: #b45309;
+        }
+      }
       @media (max-width: 480px) {
         .row-inputs {
           grid-template-columns: 1fr;
@@ -154,6 +167,7 @@ export interface TransactionDialogData {
 export class TransactionDialogComponent {
   private readonly txService = inject(TransactionService);
   private readonly budgetService = inject(BudgetService);
+  private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly dialogRef = inject(MatDialogRef<TransactionDialogComponent>);
 
@@ -234,6 +248,27 @@ export class TransactionDialogComponent {
     return `${getMonthName(info.month)} ${info.year} (${info.rangeLabel})`;
   }
 
+  get activeBudgetItemId(): string | undefined {
+    if (this.type === 'expense') return this.budgetItemId || undefined;
+    if (this.type === 'transfer') return this.transferBudgetItemId || undefined;
+    return undefined;
+  }
+
+  get liveBudgetCheck(): BudgetOverrunCheck | null {
+    const itemId = this.activeBudgetItemId;
+    if (!itemId) return null;
+    const ms = this.dateValue ? this.dateValue.getTime() : Date.now();
+    const amt = Number(this.amount) || 0;
+    if (amt <= 0) {
+      return this.txService.previewBudgetOverrun(ms, itemId, 1, this.data.transaction?.id);
+    }
+    return this.txService.previewBudgetOverrun(ms, itemId, amt, this.data.transaction?.id);
+  }
+
+  formatBudgetHint(check: BudgetOverrunCheck): string {
+    return formatBudgetOverrunHint(check, Number(this.amount) || 0);
+  }
+
   get canSubmit(): boolean {
     if (this.saving() || !this.walletId || this.amount === null || this.amount === 0) {
       return false;
@@ -258,6 +293,17 @@ export class TransactionDialogComponent {
         `Siklus ${getMonthName(targetCycle.month)} ${targetCycle.year} belum di-setup. Setup budget siklus tersebut terlebih dahulu.`
       );
       return;
+    }
+
+    if (this.activeBudgetItemId && Number(this.amount) > 0) {
+      const check = await this.txService.checkBudgetOverrun(
+        this.dateValue.getTime(),
+        this.activeBudgetItemId,
+        Number(this.amount),
+        this.data.transaction?.id
+      );
+      const ok = await this.confirm.askOverBudget(check);
+      if (!ok) return;
     }
 
     this.saving.set(true);

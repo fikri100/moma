@@ -87,6 +87,13 @@
           {{ b.name }}
         </button>
       </div>
+      <div
+        class="budget-hint mono-num"
+        *ngIf="liveBudgetCheck as check"
+        [class.over]="((amount ?? 0) > 0 && check.isOverBudget) || check.remainingBefore < 0"
+      >
+        {{ formatBudgetHint(check) }}
+      </div>
     </div>
 
     <!-- Sumber Penghasilan Chips for Income -->
@@ -176,6 +183,13 @@
         >
           {{ s.name }}
         </button>
+      </div>
+      <div
+        class="budget-hint mono-num"
+        *ngIf="transferBudgetItemId && liveBudgetCheck as check"
+        [class.over]="((amount ?? 0) > 0 && check.isOverBudget) || check.remainingBefore < 0"
+      >
+        {{ formatBudgetHint(check) }}
       </div>
     </div>
 

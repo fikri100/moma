@@ -770,3 +770,84 @@ export function summarizeInvestmentActivity(transactions: Transaction[]): Invest
     netCashflow: totalDeposited - totalLiquidated,
   };
 }
+
+export interface BudgetOverrunCheck {
+  budgetItemId: string;
+  budgetItemName: string;
+  budgetAmount: number;
+  realizedBefore: number;
+  newAmount: number;
+  projectedTotal: number;
+  remainingBefore: number;
+  overrunAmount: number;
+  isOverBudget: boolean;
+}
+
+export function evaluateBudgetItemOverrun(
+  period: BudgetPeriod | null | undefined,
+  transactions: Transaction[],
+  budgetItemId: string | undefined,
+  newAmount: number,
+  excludeTransactionId?: string
+): BudgetOverrunCheck | null {
+  if (!period || !budgetItemId || !(newAmount > 0)) return null;
+
+  let budgetItemName = '';
+  let budgetAmount = 0;
+  let found = false;
+
+  const fixedMatch = (period.fixedItems ?? []).find((f) => f.id === budgetItemId);
+  if (fixedMatch) {
+    found = true;
+    budgetItemName = fixedMatch.name;
+    budgetAmount = Math.max(0, Number(fixedMatch.fixedAmount) || 0);
+  } else {
+    const summary = calculateBudgetSummary(period);
+    const varMatch = summary.computedVariables.find((v) => v.id === budgetItemId);
+    if (varMatch) {
+      found = true;
+      budgetItemName = varMatch.name;
+      budgetAmount = Math.max(0, Number(varMatch.allocatedAmount) || 0);
+    }
+  }
+
+  if (!found) return null;
+
+  let realizedBefore = 0;
+  for (const tx of transactions) {
+    if (excludeTransactionId && tx.id === excludeTransactionId) continue;
+    if ((tx.type !== 'expense' && tx.type !== 'transfer') || tx.budgetItemId !== budgetItemId) {
+      continue;
+    }
+    realizedBefore += Math.max(0, Number(tx.amount) || 0);
+  }
+
+  const remainingBefore = budgetAmount - realizedBefore;
+  const projectedTotal = realizedBefore + newAmount;
+  const overrunAmount = projectedTotal - budgetAmount;
+
+  return {
+    budgetItemId,
+    budgetItemName,
+    budgetAmount,
+    realizedBefore,
+    newAmount,
+    projectedTotal,
+    remainingBefore,
+    overrunAmount,
+    isOverBudget: overrunAmount > 0,
+  };
+}
+
+export function formatBudgetOverrunHint(
+  check: BudgetOverrunCheck,
+  inputAmount: number
+): string {
+  const fmt = (n: number) => `Rp ${Math.abs(Math.round(n)).toLocaleString('id-ID')}`;
+  if (inputAmount > 0 && check.isOverBudget) {
+    return `Melebihi budget sebesar ${fmt(check.overrunAmount)} (budget ${fmt(check.budgetAmount)})`;
+  }
+  return check.remainingBefore >= 0
+    ? `Sisa budget: ${fmt(check.remainingBefore)} dari ${fmt(check.budgetAmount)}`
+    : `Sudah melebihi budget sebesar ${fmt(Math.abs(check.remainingBefore))}`;
+}

@@ -11,12 +11,16 @@ import {
   InvestmentService,
   MutualFundCatalogItem,
 } from '../../core/services/investment.service';
+import { TransactionService } from '../../core/services/transaction.service';
 import { WalletService } from '../../core/services/wallet.service';
 import {
+  BudgetOverrunCheck,
   INVESTMENT_CATEGORY_META,
+  formatBudgetOverrunHint,
   formatThousandsId,
   parseThousandsId,
 } from '../../core/utils/budget-calculator';
+import { ConfirmService } from '../services/confirm.service';
 import { ToastService } from '../services/toast.service';
 
 export type InvestmentDialogMode = 'add' | 'edit' | 'topup' | 'liquidate';
@@ -138,6 +142,12 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
                   {{ s.name }}
                 </mat-option>
               </mat-select>
+              <mat-hint
+                *ngIf="liveBudgetCheck(investedAmount) as check"
+                [class.field-warn]="(investedAmount > 0 && check.isOverBudget) || check.remainingBefore < 0"
+              >
+                {{ formatBudgetHint(check, investedAmount) }}
+              </mat-hint>
             </mat-form-field>
           </div>
         </div>
@@ -306,6 +316,12 @@ const TICKER_PRESETS: Partial<Record<InvestmentCategory, string[]>> = {
                   {{ s.name }}
                 </mat-option>
               </mat-select>
+              <mat-hint
+                *ngIf="liveBudgetCheck(topUpAmount) as check"
+                [class.field-warn]="(topUpAmount > 0 && check.isOverBudget) || check.remainingBefore < 0"
+              >
+                {{ formatBudgetHint(check, topUpAmount) }}
+              </mat-hint>
             </mat-form-field>
           </div>
         </div>
@@ -591,6 +607,8 @@ export class InvestmentDialogComponent {
   private readonly invService = inject(InvestmentService);
   private readonly walletService = inject(WalletService);
   private readonly budgetService = inject(BudgetService);
+  private readonly txService = inject(TransactionService);
+  private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly dialogRef = inject(MatDialogRef<InvestmentDialogComponent>);
 
@@ -841,6 +859,16 @@ export class InvestmentDialogComponent {
     return Boolean(w && amount > (Number(w.currentBalance) || 0));
   }
 
+  liveBudgetCheck(amount: number): BudgetOverrunCheck | null {
+    if (!this.deductWallet || !this.selectedBudgetItemId) return null;
+    const amt = amount > 0 ? amount : 1;
+    return this.txService.previewBudgetOverrun(Date.now(), this.selectedBudgetItemId, amt);
+  }
+
+  formatBudgetHint(check: BudgetOverrunCheck, inputAmount: number): string {
+    return formatBudgetOverrunHint(check, inputAmount);
+  }
+
   private buildFundingOption() {
     if (!this.deductWallet || !this.selectedWalletId) return undefined;
     const w = this.wallets().find((x) => x.id === this.selectedWalletId);
@@ -862,6 +890,15 @@ export class InvestmentDialogComponent {
   async submit(): Promise<void> {
     this.tried.set(true);
     if (!this.canSubmit || this.saving()) return;
+
+    if ((this.data.mode === 'add' || this.data.mode === 'topup') && this.deductWallet && this.selectedBudgetItemId) {
+      const amt = this.data.mode === 'add' ? this.investedAmount : this.topUpAmount;
+      if (amt > 0) {
+        const check = await this.txService.checkBudgetOverrun(Date.now(), this.selectedBudgetItemId, amt);
+        const ok = await this.confirm.askOverBudget(check);
+        if (!ok) return;
+      }
+    }
 
     this.saving.set(true);
     try {

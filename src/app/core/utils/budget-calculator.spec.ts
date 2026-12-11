@@ -17,6 +17,7 @@ import {
   calculateMonthlyTracking,
   calculatePortfolioSummary,
   ensureMandatorySalary,
+  evaluateBudgetItemOverrun,
   formatThousandsId,
   getEffectivePaydayDate,
   parseThousandsId,
@@ -456,5 +457,42 @@ describe('budget-calculator', () => {
     expect(res.totalDeposited).toBe(2500000);
     expect(res.totalLiquidated).toBe(1000000);
     expect(res.netCashflow).toBe(1500000);
+  });
+
+  it('detects budget overrun for new and edited transactions cleanly', () => {
+    const template = createDefaultBudgetTemplate();
+    const period = createBudgetPeriodFromTemplate(2026, 12, template, 'uid-1');
+    const fixedItem = period.fixedItems[0]; // Contraction / Contrakan etc., has fixedAmount > 0
+    const budgetAmt = fixedItem.fixedAmount;
+
+    const existingTx: Transaction = {
+      id: 'tx-prev',
+      type: 'expense',
+      date: 100,
+      year: 2026,
+      month: 12,
+      yearMonth: '2026-12',
+      amount: Math.round(budgetAmt * 0.6),
+      description: fixedItem.name,
+      budgetItemId: fixedItem.id,
+      walletId: 'w1',
+      walletName: 'Tunai',
+      createdBy: 'u1',
+      createdByName: 'Nabil',
+      createdAt: 100,
+      updatedAt: 100,
+    };
+
+    const within = evaluateBudgetItemOverrun(period, [existingTx], fixedItem.id, Math.round(budgetAmt * 0.3));
+    expect(within?.isOverBudget).toBe(false);
+
+    const over = evaluateBudgetItemOverrun(period, [existingTx], fixedItem.id, Math.round(budgetAmt * 0.5));
+    expect(over?.isOverBudget).toBe(true);
+    expect(over?.overrunAmount).toBe(Math.round(budgetAmt * 0.6) + Math.round(budgetAmt * 0.5) - budgetAmt);
+
+    // Editing the existing tx should exclude its prior amount
+    const editSafe = evaluateBudgetItemOverrun(period, [existingTx], fixedItem.id, budgetAmt, 'tx-prev');
+    expect(editSafe?.isOverBudget).toBe(false);
+    expect(editSafe?.realizedBefore).toBe(0);
   });
 });

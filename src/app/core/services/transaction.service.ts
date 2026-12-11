@@ -2,6 +2,7 @@ import { Injectable, effect, inject, signal } from '@angular/core';
 import {
   collection,
   doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -9,7 +10,11 @@ import {
   where,
 } from 'firebase/firestore';
 import { Transaction, Wallet } from '../models/moma.models';
-import { formatYearMonth } from '../utils/budget-calculator';
+import {
+  BudgetOverrunCheck,
+  evaluateBudgetItemOverrun,
+  formatYearMonth,
+} from '../utils/budget-calculator';
 import { formatAppError } from '../utils/error-formatter';
 import { AuthService } from './auth.service';
 import { BudgetService } from './budget.service';
@@ -278,5 +283,52 @@ export class TransactionService {
         onError?.(formatAppError(err, 'Gagal memuat transaksi.'));
       }
     );
+  }
+
+  previewBudgetOverrun(
+    epochMs: number,
+    budgetItemId: string | undefined,
+    newAmount: number,
+    excludeTransactionId?: string
+  ): BudgetOverrunCheck | null {
+    if (!budgetItemId || !(newAmount > 0)) return null;
+    const cycle = this.budget.resolveCycleForEpoch(epochMs);
+    if (cycle.id !== this.budget.selectedYearMonth()) return null;
+    const period = this.budget.periodsById().get(cycle.id);
+    return evaluateBudgetItemOverrun(
+      period,
+      this.monthlyTransactions(),
+      budgetItemId,
+      newAmount,
+      excludeTransactionId
+    );
+  }
+
+  async checkBudgetOverrun(
+    epochMs: number,
+    budgetItemId: string | undefined,
+    newAmount: number,
+    excludeTransactionId?: string
+  ): Promise<BudgetOverrunCheck | null> {
+    if (!budgetItemId || !(newAmount > 0)) return null;
+    const wsId = this.ws.activeWorkspaceId();
+    const cycle = this.budget.resolveCycleForEpoch(epochMs);
+    const period = this.budget.periodsById().get(cycle.id);
+    if (!period || !wsId || !this.fb.isConfigured) return null;
+
+    let txs: Transaction[];
+    if (cycle.id === this.budget.selectedYearMonth()) {
+      txs = this.monthlyTransactions();
+    } else {
+      const snap = await getDocs(
+        query(
+          collection(this.fb.db, `workspaces/${wsId}/transactions`),
+          where('yearMonth', '==', cycle.id)
+        )
+      );
+      txs = snap.docs.map((d) => ({ ...(d.data() as Transaction), id: d.id }));
+    }
+
+    return evaluateBudgetItemOverrun(period, txs, budgetItemId, newAmount, excludeTransactionId);
   }
 }
